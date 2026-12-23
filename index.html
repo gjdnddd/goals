@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#3a3f7c">
+<title>6대 목표 일기</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root { --ink:#1f2433; --sub:#5a6074; --mid:#3d4457; --line:#e4e1ec; --bg:#f3f1f7; --brand:#4a4f8f; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--bg); font-family: 'Noto Sans KR', system-ui, sans-serif; color: var(--ink); }
+  .app { max-width: 560px; margin: 0 auto; min-height: 100%; display: flex; flex-direction: column; background: var(--bg); }
+  header { position: relative; height: 176px; flex-shrink: 0; overflow: hidden; color: #fff; }
+  header svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .head { position: relative; height: 100%; padding: 22px 22px 0; display: flex; flex-direction: column; gap: 4px; }
+  .kicker { font-family: 'Space Grotesk', sans-serif; font-size: 13px; font-weight: 500; letter-spacing: 1px; }
+  h1 { margin: 0; font-size: 28px; font-weight: 700; line-height: 1.25; }
+  .head p { margin: 0; font-size: 13px; line-height: 1.5; max-width: 240px; }
+  nav { position: sticky; top: 0; z-index: 2; display: flex; gap: 8px; padding: 12px 16px; overflow-x: auto; background: #fff; border-bottom: 1px solid var(--line); scrollbar-width: none; }
+  nav::-webkit-scrollbar { display: none; }
+  nav button { flex-shrink: 0; min-height: 40px; padding: 0 16px; border-radius: 20px; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; border: 1px solid #d8d4e3; background: #fff; color: var(--mid); }
+  nav button[aria-current="page"] { font-weight: 700; color: #fff; }
+  main { flex: 1; padding: 16px 16px 110px; display: flex; flex-direction: column; gap: 12px; }
+  .hint { margin: 0; font-size: 13px; color: var(--sub); }
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .card { text-align: left; min-height: 132px; padding: 14px; border-radius: 16px; border: 1px solid var(--line); background: #fff; font: inherit; color: var(--ink); cursor: pointer; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+  .tag { font-size: 12px; font-weight: 700; color: #fff; border-radius: 6px; padding: 3px 8px; }
+  .card-title { font-size: 15px; font-weight: 700; line-height: 1.4; word-break: keep-all; overflow-wrap: anywhere; }
+  .card-title.empty { color: var(--sub); }
+  .card-meta { margin-top: auto; font-size: 12px; color: var(--sub); }
+  .final { background: #fff; border-radius: 16px; padding: 16px 18px; border: 2px solid; display: flex; flex-direction: column; gap: 6px; }
+  .final .label { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 700; }
+  .final p { margin: 0; font-size: 17px; font-weight: 700; line-height: 1.45; white-space: pre-line; }
+  .final p.empty { color: var(--sub); font-weight: 500; font-size: 15px; }
+  .link { background: none; border: 0; padding: 4px 0; font: inherit; font-size: 13px; color: var(--brand); cursor: pointer; text-decoration: underline; }
+  h2 { margin: 8px 0 0; font-size: 15px; font-weight: 700; color: var(--mid); }
+  ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  .goal { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; display: flex; align-items: flex-start; gap: 10px; }
+  .goal.off { opacity: .6; }
+  .chip { flex-shrink: 0; min-width: 34px; text-align: center; font-size: 12px; font-weight: 700; color: var(--ink); border-radius: 6px; padding: 3px 6px; }
+  .goal-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+  .goal-title { font-size: 14px; font-weight: 500; line-height: 1.45; overflow-wrap: anywhere; }
+  .goal-meta { font-size: 12px; color: var(--sub); }
+  .goal select { font: inherit; font-size: 12px; border: 1px solid var(--line); border-radius: 8px; padding: 4px; background: #fff; color: var(--mid); }
+  .empty-box { margin: 0; background: #fff; border: 1px dashed #bdb7cc; border-radius: 14px; padding: 18px; font-size: 13px; line-height: 1.6; color: var(--sub); }
+  article { background: #fff; border-radius: 16px; padding: 16px 18px; border: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+  article.review { border-color: #c8ccef; }
+  .date-row { display: flex; align-items: flex-end; gap: 8px; }
+  .day { font-family: 'Space Grotesk', sans-serif; font-size: 34px; font-weight: 700; line-height: 1; border-bottom: 4px solid; padding-bottom: 2px; }
+  .mon { font-size: 13px; color: var(--sub); padding-bottom: 5px; }
+  .review-tag { margin-left: auto; margin-bottom: 5px; font-size: 11px; font-weight: 700; color: #3b4a9c; background: #e5e8fb; border-radius: 6px; padding: 4px 8px; }
+  article h3 { margin: 0; font-size: 16px; font-weight: 700; line-height: 1.4; }
+  article p { margin: 0; font-size: 14px; line-height: 1.6; color: var(--mid); white-space: pre-line; overflow-wrap: anywhere; }
+  .fab { position: fixed; right: max(20px, calc(50% - 260px)); bottom: calc(24px + env(safe-area-inset-bottom)); width: 60px; height: 60px; border-radius: 30px; border: none; background: var(--brand); color: #fff; display: flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 6px 16px rgba(40,36,80,.28); }
+  .status { font-size: 12px; color: var(--sub); text-align: center; margin: 4px 0 0; white-space: pre-line; }
+  dialog { border: 0; border-radius: 20px 20px 0 0; padding: 20px; width: 100%; max-width: 560px; margin: auto auto 0; }
+  dialog::backdrop { background: rgba(31,36,51,.45); }
+  dialog h2 { margin: 0 0 12px; font-size: 17px; color: var(--ink); }
+  .seg { display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: wrap; }
+  .seg button { flex: 1; min-height: 40px; border-radius: 10px; border: 1px solid #d8d4e3; background: #fff; font: inherit; font-size: 14px; cursor: pointer; color: var(--mid); }
+  .seg button[aria-pressed="true"] { background: var(--brand); border-color: var(--brand); color: #fff; font-weight: 700; }
+  label.f { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--mid); margin-bottom: 10px; }
+  label.f input, label.f select, label.f textarea { font: inherit; font-size: 16px; padding: 10px; border: 1px solid #d8d4e3; border-radius: 10px; background: #fff; color: var(--ink); }
+  textarea { min-height: 96px; resize: vertical; }
+  .check { display: flex; gap: 8px; align-items: center; font-size: 14px; margin-bottom: 10px; }
+  .row { display: flex; gap: 8px; }
+  .row button { flex: 1; min-height: 46px; border-radius: 12px; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; border: 1px solid #d8d4e3; background: #fff; color: var(--mid); }
+  .row button.primary { background: var(--brand); border-color: var(--brand); color: #fff; }
+  .err { color: #b3261e; font-size: 13px; min-height: 18px; margin: 0 0 8px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <svg viewBox="0 0 390 176" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <defs>
+        <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a3f7c"/><stop offset=".62" stop-color="#7f70a8"/><stop offset="1" stop-color="#f0c6a8"/></linearGradient>
+        <linearGradient id="lake" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c9b4cf"/><stop offset="1" stop-color="#8f86b4"/></linearGradient>
+      </defs>
+      <rect width="390" height="176" fill="url(#sky)"/>
+      <circle cx="292" cy="104" r="26" fill="#fbe3c8" opacity=".9"/>
+      <circle cx="58" cy="30" r="1.4" fill="#fff" opacity=".8"/><circle cx="132" cy="18" r="1" fill="#fff" opacity=".7"/>
+      <circle cx="210" cy="40" r="1.2" fill="#fff" opacity=".6"/><circle cx="350" cy="24" r="1.3" fill="#fff" opacity=".8"/>
+      <path d="M0 122 L48 88 L86 110 L138 72 L190 112 L236 90 L282 118 L330 84 L390 114 L390 176 L0 176 Z" fill="#7d6fa6" opacity=".75"/>
+      <path d="M138 72 L124 82 L134 80 L142 86 L150 80 Z" fill="#f3eefa" opacity=".8"/>
+      <path d="M330 84 L318 93 L328 91 L336 96 L342 91 Z" fill="#f3eefa" opacity=".8"/>
+      <path d="M0 136 C60 118 110 130 170 124 C230 118 300 132 390 122 L390 176 L0 176 Z" fill="#5f5690"/>
+      <rect x="0" y="146" width="390" height="30" fill="url(#lake)"/>
+      <line x1="262" y1="152" x2="322" y2="152" stroke="#fbe3c8" stroke-width="2" opacity=".6"/>
+      <line x1="274" y1="159" x2="310" y2="159" stroke="#fbe3c8" stroke-width="2" opacity=".45"/>
+      <path d="M22 146 L30 124 L38 146 Z M40 146 L46 130 L52 146 Z M356 146 L364 120 L372 146 Z" fill="#3f3a6b"/>
+    </svg>
+    <div class="head">
+      <span class="kicker">2026 · 6대 목표</span>
+      <h1 id="head-title">나의 목표 일기</h1>
+      <p id="head-sub">여섯 분야의 지금 목표를 한눈에</p>
+    </div>
+  </header>
+  <nav id="tabs" aria-label="화면"></nav>
+  <main id="main"></main>
+</div>
+
+<button class="fab" id="fab" aria-label="새 목표 또는 기록 쓰기">
+  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+</button>
+
+<dialog id="sheet" aria-labelledby="sheet-title">
+  <form method="dialog" id="sheet-form">
+    <h2 id="sheet-title">새로 쓰기</h2>
+    <div class="seg" id="kind-seg" role="group" aria-label="쓸 것">
+      <button type="button" data-kind="goal">목표</button>
+      <button type="button" data-kind="log">기록</button>
+    </div>
+    <label class="f" id="area-field">분야<select id="f-area"></select></label>
+    <div id="goal-fields">
+      <label class="f">기간<select id="f-period"></select></label>
+      <label class="f">목표<input id="f-goal-title" maxlength="200" autocomplete="off"></label>
+      <label class="f">수립 날짜<input id="f-set-date" type="date"></label>
+    </div>
+    <div id="log-fields">
+      <label class="f">날짜<input id="f-log-date" type="date"></label>
+      <label class="f">제목<input id="f-log-title" maxlength="200" autocomplete="off"></label>
+      <label class="f">내용<textarea id="f-log-body" maxlength="4000"></textarea></label>
+      <label class="f">종류<select id="f-kind"></select></label>
+    </div>
+    <div id="final-fields">
+      <label class="f">최종목표<textarea id="f-final" maxlength="1000"></textarea></label>
+    </div>
+    <div id="connect-fields">
+      <label class="f">접속 키<input id="f-key" type="password" autocomplete="off"></label>
+      <p class="hint">이 기기에만 저장돼요. 비우고 저장하면 연결을 끊어요.</p>
+    </div>
+    <p class="err" id="sheet-err" role="alert"></p>
+    <div class="row">
+      <button type="button" id="sheet-cancel">닫기</button>
+      <button type="submit" class="primary" id="sheet-save">저장</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="goals-core.js"></script>
+<script src="store.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

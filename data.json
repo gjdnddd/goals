@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "updated_at": "",
+  "areas": [
+    { "id": "parenting", "label": "육아", "final_goal": "", "goals": [], "logs": [] },
+    { "id": "home", "label": "가정", "final_goal": "", "goals": [], "logs": [] },
+    { "id": "time", "label": "시간관리", "final_goal": "", "goals": [], "logs": [] },
+    { "id": "health", "label": "건강관리", "final_goal": "", "goals": [], "logs": [] },
+    { "id": "invest", "label": "투자", "final_goal": "", "goals": [], "logs": [] },
+    { "id": "kindness", "label": "선행", "final_goal": "", "goals": [], "logs": [] }
+  ]
+}

@@ -1,0 +1,141 @@
+// 6대 목표 일기 — 데이터 규칙(화면과 분리). 브라우저와 node 테스트에서 같이 쓴다.
+(function (root) {
+  const AREAS = [
+    { id: 'parenting', label: '육아', color: '#b5523b', soft: '#efc9bd' },
+    { id: 'home', label: '가정', color: '#8a6626', soft: '#ead9b8' },
+    { id: 'time', label: '시간관리', color: '#3b5a9c', soft: '#c6d2ec' },
+    { id: 'health', label: '건강관리', color: '#2f7a5f', soft: '#bfe0d2' },
+    { id: 'invest', label: '투자', color: '#5a4a9c', soft: '#d3cbef' },
+    { id: 'kindness', label: '선행', color: '#a4466b', soft: '#eec3d3' }
+  ];
+  const PERIODS = { monthly: '월간', quarterly: '분기', half: '반기', yearly: '연간' };
+  const STATUS = { active: '진행 중', done: '완료', dropped: '중단' };
+  // 기록 종류: 일기 + 고리 점검 주기(주간·월간·반기·연간). 옛 'review'는 월간 점검으로 읽는다.
+  const KINDS = { diary: '일기', weekly: '주간 점검', monthly: '월간 점검', half: '반기 점검', yearly: '연간 점검' };
+  const kindOf = k => (k === 'review' ? 'monthly' : KINDS[k] ? k : 'diary');
+  const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+  function emptyData() {
+    return { version: 1, updated_at: '', areas: AREAS.map(a => ({ id: a.id, label: a.label, final_goal: '', goals: [], logs: [] })) };
+  }
+
+  // 받은 자료를 검사하고 빠진 분야·칸을 채운다. 모르는 분야는 버리지 않고 그대로 둔다.
+  function normalize(data) {
+    if (!data || typeof data !== 'object' || !Array.isArray(data.areas)) throw new Error('자료 형식 오류');
+    const byId = new Map(data.areas.map(a => [a.id, a]));
+    const known = AREAS.map(def => {
+      const a = byId.get(def.id) || {};
+      return {
+        ...a,
+        id: def.id,
+        label: def.label,
+        final_goal: typeof a.final_goal === 'string' ? a.final_goal : '',
+        goals: (Array.isArray(a.goals) ? a.goals : []).filter(g => g && g.id && PERIODS[g.period] && DATE.test(g.set_date)),
+        logs: (Array.isArray(a.logs) ? a.logs : []).filter(l => l && l.id && DATE.test(l.date)).map(l => ({ ...l, kind: kindOf(l.kind) }))
+      };
+    });
+    const extra = data.areas.filter(a => !AREAS.some(def => def.id === a.id));
+    return { ...data, version: 1, areas: known.concat(extra) };
+  }
+
+  // 수립순: 수립 날짜가 빠른 것부터, 같은 날이면 먼저 적은 것부터.
+  function goalsInOrder(area) {
+    return area.goals.map((g, i) => ({ g, i }))
+      .sort((x, y) => x.g.set_date.localeCompare(y.g.set_date) || x.i - y.i).map(x => x.g);
+  }
+  // 기록: 최신 날짜가 위로, 같은 날이면 나중에 적은 것이 위로.
+  function logsNewestFirst(area) {
+    return area.logs.map((l, i) => ({ l, i }))
+      .sort((x, y) => y.l.date.localeCompare(x.l.date) || y.i - x.i).map(x => x.l);
+  }
+  // 홈 카드: 그 분야에서 가장 최근에 세운 목표 1개(없으면 null).
+  function latestGoal(area) {
+    const list = goalsInOrder(area);
+    return list.length ? list[list.length - 1] : null;
+  }
+
+  function newId(prefix) {
+    return prefix + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  }
+  // ── 바뀐 것 한 건(op). 저장할 때 전체를 덮어쓰지 않고 op만 보내 최신본에 얹는다(화면·서버 같이 씀). ──
+  const ID = /^[a-z]_[a-z0-9]{1,40}$/;
+  const text = (v, max, name) => {
+    const s = String(v ?? '').trim();
+    if (s.length > max) throw new Error(`${name}이(가) 너무 길어요`);
+    return s;
+  };
+  const makeOp = (type, area, rest) => ({ opId: newId('o'), type, area, ...rest });
+
+  function opGoal(area, { period, title, set_date, note = '' }) {
+    return makeOp('addGoal', area, { goal: { id: newId('g'), period, title, set_date, status: 'active', note } });
+  }
+  function opLog(area, { date, title, body = '', kind = 'diary', goal_id = null }) {
+    return makeOp('addLog', area, { log: { id: newId('l'), date, title, body, kind: kindOf(kind), goal_id } });
+  }
+  // prev: 고치기 시작할 때 보이던 글. 그 사이 다른 기기에서 바뀌었으면 덮어쓰지 않는다.
+  const opFinal = (area, value, prev) => makeOp('setFinalGoal', area, { text: String(value || '').trim(), prev: String(prev || '') });
+  const opStatus = (area, id, status) => makeOp('setStatus', area, { id, status });
+
+  // 바꾼 게 있으면 true, 이미 반영돼 있으면 false, 잘못된 것은 오류. 다른 항목은 건드리지 않는다.
+  function applyOp(data, op) {
+    if (!op || !AREAS.some(a => a.id === op.area)) throw new Error('분야를 찾을 수 없음');
+    const area = find(data, op.area);
+    if (op.type === 'addGoal') {
+      const g = op.goal || {};
+      if (!PERIODS[g.period]) throw new Error('기간을 고르세요');
+      const title = text(g.title, 200, '목표');
+      if (!title) throw new Error('목표를 적어 주세요');
+      if (!DATE.test(g.set_date)) throw new Error('수립 날짜를 확인하세요');
+      if (!ID.test(g.id) || !STATUS[g.status]) throw new Error('자료 형식 오류');
+      if (area.goals.some(x => x && x.id === g.id)) return false;
+      area.goals.push({ id: g.id, period: g.period, title, set_date: g.set_date, status: g.status, note: text(g.note, 1000, '비고') });
+    } else if (op.type === 'addLog') {
+      const l = op.log || {};
+      if (!DATE.test(l.date)) throw new Error('날짜를 확인하세요');
+      const title = text(l.title, 200, '제목');
+      if (!title) throw new Error('제목을 적어 주세요');
+      if (!ID.test(l.id)) throw new Error('자료 형식 오류');
+      if (area.logs.some(x => x && x.id === l.id)) return false;
+      area.logs.push({ id: l.id, date: l.date, title, body: text(l.body, 4000, '내용'), kind: kindOf(l.kind), goal_id: ID.test(l.goal_id) ? l.goal_id : null });
+    } else if (op.type === 'setFinalGoal') {
+      const next = text(op.text, 1000, '최종목표'), cur = area.final_goal || '';
+      if (cur === next) return false;
+      if (cur !== String(op.prev || '')) throw new Error('다른 곳에서 먼저 고쳐서 덮어쓰지 않았어요');
+      area.final_goal = next;
+    } else if (op.type === 'setStatus') {
+      if (!STATUS[op.status]) throw new Error('상태 오류');
+      const goal = area.goals.find(g => g && g.id === op.id);
+      if (!goal) throw new Error('목표를 찾을 수 없음');
+      if (goal.status === op.status) return false;
+      goal.status = op.status;
+    } else throw new Error('알 수 없는 변경');
+    touch(data);
+    return true;
+  }
+  const run = (data, op) => { applyOp(data, op); return data; };
+  function addGoal(data, areaId, fields) { return run(data, opGoal(areaId, fields)); }
+  function addLog(data, areaId, fields) { return run(data, opLog(areaId, fields)); }
+  function setFinalGoal(data, areaId, value) { return run(data, opFinal(areaId, value, find(data, areaId).final_goal)); }
+  function setStatus(data, areaId, goalId, status) { return run(data, opStatus(areaId, goalId, status)); }
+  // 분야나 칸이 없으면 만든다. 형식이 다른 값이 들어 있으면 지우지 않고 오류.
+  function find(data, areaId) {
+    let area = data.areas.find(a => a && a.id === areaId);
+    if (!area) {
+      const def = AREAS.find(a => a.id === areaId);
+      if (!def) throw new Error('분야를 찾을 수 없음');
+      area = { id: def.id, label: def.label, final_goal: '', goals: [], logs: [] };
+      data.areas.push(area);
+    }
+    for (const key of ['goals', 'logs']) {
+      if (area[key] === undefined) area[key] = [];
+      if (!Array.isArray(area[key])) throw new Error('자료 형식 오류');
+    }
+    return area;
+  }
+  function touch(data) { data.updated_at = new Date().toISOString(); return data; }
+
+  function monthLabel(date) { const [y, m] = date.split('-'); return `${y}년 ${Number(m)}월`; }
+
+  const api = { AREAS, PERIODS, STATUS, KINDS, emptyData, normalize, goalsInOrder, logsNewestFirst, latestGoal, addGoal, addLog, setFinalGoal, setStatus, opGoal, opLog, opFinal, opStatus, applyOp, monthLabel };
+  if (typeof module === 'object' && module.exports) module.exports = api; else root.GoalsCore = api;
+})(typeof window !== 'undefined' ? window : globalThis);
