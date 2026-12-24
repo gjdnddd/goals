@@ -4,7 +4,7 @@
   const HOME = { id: 'main', label: '홈', color: '#4a4f8f' };
   const $ = id => document.getElementById(id);
   let data = Core.emptyData(), tab = 'main', notice = '';
-  let sheetKind = 'goal', finalPrev = '', link = Store.getKey() ? 'wait' : 'nokey';
+  let sheetKind = 'goal', editing = null, finalPrev = '', link = Store.getKey() ? 'wait' : 'nokey';
 
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const today = () => { const d = new Date(Date.now() - new Date().getTimezoneOffset() * 60000); return d.toISOString().slice(0, 10); };
@@ -20,14 +20,14 @@
 
   function renderHome() {
     const cards = Core.AREAS.map(d => {
-      const g = Core.latestGoal(area(d.id));
+      const g = Core.homeGoal(area(d.id)), star = !!Core.featuredGoal(area(d.id));
       return `<button type="button" class="card" data-tab="${d.id}">
-        <span class="tag" style="background:${d.color}">${esc(d.label)}</span>
+        <span class="tag" style="background:${d.color}">${star ? '★ ' : ''}${esc(d.label)}</span>
         <span class="card-title ${g ? '' : 'empty'}">${g ? esc(g.title) : '목표 미수립'}</span>
         <span class="card-meta">${g ? `${Core.PERIODS[g.period]} · ${Core.monthLabel(g.set_date)} 수립` : '+ 버튼으로 첫 목표 적기'}</span>
       </button>`;
     }).join('');
-    return `<p class="hint">분야마다 가장 최근에 세운 목표예요. 누르면 그 분야로 가요.</p><div class="grid">${cards}</div>`;
+    return `<p class="hint">★는 대표로 고른 목표, 나머지는 가장 최근 목표예요. 누르면 그 분야로 가요.</p><div class="grid">${cards}</div>`;
   }
 
   function renderArea(id) {
@@ -42,6 +42,11 @@
         <div class="goal-body">
           <span class="goal-title">${esc(g.title)}</span>
           <span class="goal-meta">${Core.monthLabel(g.set_date)} 수립 · ${Core.STATUS[g.status] || ''}</span>
+          <span class="goal-actions">
+            <button type="button" class="link" data-action="feature" data-id="${esc(g.id)}" aria-pressed="${g.id === a.featured_goal_id}">${g.id === a.featured_goal_id ? '★ 대표' : '☆ 대표로'}</button>
+            <button type="button" class="link" data-action="edit" data-id="${esc(g.id)}">수정</button>
+            <button type="button" class="link danger" data-action="delete" data-id="${esc(g.id)}">삭제</button>
+          </span>
         </div>
         <select aria-label="${esc(g.title)} 상태" data-goal="${esc(g.id)}">${Object.entries(Core.STATUS).map(([k, v]) => `<option value="${k}" ${k === g.status ? 'selected' : ''}>${v}</option>`).join('')}</select>
       </li>`).join('')}</ol>`
@@ -122,10 +127,10 @@
     $('area-field').hidden = !write;
     $('connect-fields').hidden = kind !== 'connect';
     document.querySelectorAll('#kind-seg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.kind === kind)));
-    $('goal-fields').hidden = kind !== 'goal';
+    $('goal-fields').hidden = kind !== 'goal' && kind !== 'edit';
     $('log-fields').hidden = kind !== 'log';
     $('final-fields').hidden = kind !== 'final';
-    $('sheet-title').textContent = kind === 'final' ? `${def(tab).label} 최종목표` : kind === 'connect' ? '연결 설정' : '새로 쓰기';
+    $('sheet-title').textContent = kind === 'final' ? `${def(tab).label} 최종목표` : kind === 'connect' ? '연결 설정' : kind === 'edit' ? '목표 수정' : '새로 쓰기';
   }
   function openSheet(kind) {
     $('sheet-form').reset();
@@ -135,6 +140,7 @@
     $('f-log-date').value = today();
     if (kind === 'final') { finalPrev = area(tab).final_goal; $('f-final').value = finalPrev; }
     if (kind === 'connect') $('f-key').value = Store.getKey();
+    if (kind === 'edit') { $('f-period').value = editing.period; $('f-goal-title').value = editing.title; $('f-set-date').value = editing.set_date; }
     setKind(kind);
     $('sheet').showModal();
   }
@@ -148,6 +154,15 @@
     if (t) return go(t.dataset.tab);
     if (e.target.closest('[data-action="final"]')) return openSheet('final');
     if (e.target.closest('[data-action="connect"]')) return openSheet('connect');
+    const b = e.target.closest('button[data-id]');
+    if (b) {
+      const a = area(tab), g = a.goals.find(x => x.id === b.dataset.id);
+      if (!g) return;
+      if (b.dataset.action === 'feature') return commit(() => Core.opFeatured(tab, a.featured_goal_id === g.id ? '' : g.id));
+      if (b.dataset.action === 'edit') { editing = { ...g }; return openSheet('edit'); }
+      if (b.dataset.action === 'delete' && window.confirm(`정말 지울까요?\n${g.title}`)) commit(() => Core.opDelete(tab, g.id));
+      return;
+    }
     const k = e.target.closest('#kind-seg [data-kind]');
     if (k) setKind(k.dataset.kind);
   });
@@ -170,6 +185,7 @@
     }
     const areaId = $('f-area').value;
     const ok = commit(() => {
+      if (sheetKind === 'edit') return Core.opEdit(tab, editing.id, { period: $('f-period').value, title: $('f-goal-title').value, set_date: $('f-set-date').value }, editing);
       if (sheetKind === 'goal') return Core.opGoal(areaId, { period: $('f-period').value, title: $('f-goal-title').value, set_date: $('f-set-date').value });
       if (sheetKind === 'log') return Core.opLog(areaId, { date: $('f-log-date').value, title: $('f-log-title').value, body: $('f-log-body').value, kind: $('f-kind').value });
       return Core.opFinal(tab, $('f-final').value, finalPrev);

@@ -54,6 +54,10 @@
     return list.length ? list[list.length - 1] : null;
   }
 
+  // 홈 카드: 대표로 고른 목표. 안 골랐거나 없어졌으면 가장 최근 목표.
+  function featuredGoal(area) { return area.goals.find(g => g.id === area.featured_goal_id) || null; }
+  function homeGoal(area) { return featuredGoal(area) || latestGoal(area); }
+
   function newId(prefix) {
     return prefix + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   }
@@ -75,6 +79,12 @@
   // prev: 고치기 시작할 때 보이던 글. 그 사이 다른 기기에서 바뀌었으면 덮어쓰지 않는다.
   const opFinal = (area, value, prev) => makeOp('setFinalGoal', area, { text: String(value || '').trim(), prev: String(prev || '') });
   const opStatus = (area, id, status) => makeOp('setStatus', area, { id, status });
+
+  // prev: 고치기 시작할 때 보이던 값(다른 기기에서 먼저 바뀌었으면 덮어쓰지 않는다).
+  const pick = g => ({ period: g.period, title: g.title, set_date: g.set_date });
+  const opEdit = (area, id, fields, prev) => makeOp('updateGoal', area, { id, goal: pick({ ...fields, title: String(fields.title || '').trim() }), prev: pick(prev) });
+  const opDelete = (area, id) => makeOp('deleteGoal', area, { id });
+  const opFeatured = (area, id) => makeOp('setFeatured', area, { id: id || '' });
 
   // 바꾼 게 있으면 true, 이미 반영돼 있으면 false, 잘못된 것은 오류. 다른 항목은 건드리지 않는다.
   function applyOp(data, op) {
@@ -108,6 +118,27 @@
       if (!goal) throw new Error('목표를 찾을 수 없음');
       if (goal.status === op.status) return false;
       goal.status = op.status;
+    } else if (op.type === 'updateGoal') {
+      const next = op.goal || {}, prev = op.prev || {};
+      if (!PERIODS[next.period]) throw new Error('기간을 고르세요');
+      const title = text(next.title, 200, '목표');
+      if (!title) throw new Error('목표를 적어 주세요');
+      if (!DATE.test(next.set_date)) throw new Error('수립 날짜를 확인하세요');
+      const goal = area.goals.find(g => g && g.id === op.id);
+      if (!goal) throw new Error('목표를 찾을 수 없음');
+      if (goal.period === next.period && goal.title === title && goal.set_date === next.set_date) return false;
+      if (goal.period !== prev.period || goal.title !== prev.title || goal.set_date !== prev.set_date) throw new Error('다른 곳에서 먼저 고쳐서 덮어쓰지 않았어요');
+      Object.assign(goal, { period: next.period, title, set_date: next.set_date });
+    } else if (op.type === 'deleteGoal') {
+      const i = area.goals.findIndex(g => g && g.id === op.id);
+      if (i < 0) return false;
+      area.goals.splice(i, 1);
+      for (const l of area.logs) if (l && l.goal_id === op.id) l.goal_id = null;
+      if (area.featured_goal_id === op.id) delete area.featured_goal_id;
+    } else if (op.type === 'setFeatured') {
+      if (op.id && !area.goals.some(g => g && g.id === op.id)) throw new Error('목표를 찾을 수 없음');
+      if ((area.featured_goal_id || '') === (op.id || '')) return false;
+      if (op.id) area.featured_goal_id = op.id; else delete area.featured_goal_id;
     } else throw new Error('알 수 없는 변경');
     touch(data);
     return true;
@@ -136,6 +167,6 @@
 
   function monthLabel(date) { const [y, m] = date.split('-'); return `${y}년 ${Number(m)}월`; }
 
-  const api = { AREAS, PERIODS, STATUS, KINDS, emptyData, normalize, goalsInOrder, logsNewestFirst, latestGoal, addGoal, addLog, setFinalGoal, setStatus, opGoal, opLog, opFinal, opStatus, applyOp, monthLabel };
+  const api = { AREAS, PERIODS, STATUS, KINDS, emptyData, normalize, goalsInOrder, logsNewestFirst, latestGoal, featuredGoal, homeGoal, opEdit, opDelete, opFeatured, addGoal, addLog, setFinalGoal, setStatus, opGoal, opLog, opFinal, opStatus, applyOp, monthLabel };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.GoalsCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);
