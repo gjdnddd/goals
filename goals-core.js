@@ -48,14 +48,22 @@
     return area.logs.map((l, i) => ({ l, i }))
       .sort((x, y) => y.l.date.localeCompare(x.l.date) || y.i - x.i).map(x => x.l);
   }
-  // 홈 카드: 그 분야에서 가장 최근에 세운 목표 1개(없으면 null).
+  // 진행 중이면 "목표" 목록, 완료·중단이면 "기록"으로 옮겨 간다. 메모(note)는 목표에 붙어 같이 다닌다.
+  const isActive = g => g.status === 'active';
+  function activeGoals(area) { return goalsInOrder(area).filter(isActive); }
+  // 기록: 끝난 날짜가 최근인 것이 위로(날짜 없이 끝난 옛 목표는 수립 날짜로), 같은 날이면 나중 것이 위로.
+  function endedGoals(area) {
+    return area.goals.map((g, i) => ({ g, i, d: g.ended_date || g.set_date })).filter(x => !isActive(x.g))
+      .sort((x, y) => y.d.localeCompare(x.d) || y.i - x.i).map(x => x.g);
+  }
+  // 홈 카드: 그 분야에서 가장 최근에 세운 진행 중 목표 1개(없으면 null).
   function latestGoal(area) {
-    const list = goalsInOrder(area);
+    const list = activeGoals(area);
     return list.length ? list[list.length - 1] : null;
   }
 
-  // 홈 카드: 대표로 고른 목표. 안 골랐거나 없어졌으면 가장 최근 목표.
-  function featuredGoal(area) { return area.goals.find(g => g.id === area.featured_goal_id) || null; }
+  // 홈 카드: 대표로 고른 진행 중 목표. 안 골랐거나 기록으로 갔거나 없어졌으면 가장 최근 목표.
+  function featuredGoal(area) { return area.goals.find(g => g.id === area.featured_goal_id && isActive(g)) || null; }
   function homeGoal(area) { return featuredGoal(area) || latestGoal(area); }
 
   function newId(prefix) {
@@ -78,11 +86,14 @@
   }
   // prev: 고치기 시작할 때 보이던 글. 그 사이 다른 기기에서 바뀌었으면 덮어쓰지 않는다.
   const opFinal = (area, value, prev) => makeOp('setFinalGoal', area, { text: String(value || '').trim(), prev: String(prev || '') });
-  const opStatus = (area, id, status) => makeOp('setStatus', area, { id, status });
+  // 완료·중단: 끝난 날짜와 메모를 같이 저장(기록으로 옮겨 감). 진행 중: 목표 목록으로 돌아감.
+  // prevNote: 창을 열 때 보이던 메모(그 사이 다른 기기에서 바뀌었으면 덮어쓰지 않는다).
+  const opStatus = (area, id, status, extra) => makeOp('setStatus', area, { id, status,
+    ...(extra ? { date: extra.date, note: String(extra.note ?? '').trim(), prev_note: String(extra.prevNote ?? '') } : {}) });
 
   // prev: 고치기 시작할 때 보이던 값(다른 기기에서 먼저 바뀌었으면 덮어쓰지 않는다).
-  const pick = g => ({ period: g.period, title: g.title, set_date: g.set_date });
-  const opEdit = (area, id, fields, prev) => makeOp('updateGoal', area, { id, goal: pick({ ...fields, title: String(fields.title || '').trim() }), prev: pick(prev) });
+  const pick = g => ({ period: g.period, title: g.title, set_date: g.set_date, note: String(g.note ?? '') });
+  const opEdit = (area, id, fields, prev) => makeOp('updateGoal', area, { id, goal: pick({ ...fields, title: String(fields.title || '').trim(), note: String(fields.note ?? '').trim() }), prev: pick(prev) });
   const opDelete = (area, id) => makeOp('deleteGoal', area, { id });
   const opFeatured = (area, id) => makeOp('setFeatured', area, { id: id || '' });
 
@@ -116,8 +127,16 @@
       if (!STATUS[op.status]) throw new Error('상태 오류');
       const goal = area.goals.find(g => g && g.id === op.id);
       if (!goal) throw new Error('목표를 찾을 수 없음');
-      if (goal.status === op.status) return false;
+      const ended = op.status !== 'active';
+      if (ended && op.date !== undefined && !DATE.test(op.date)) throw new Error('끝난 날짜를 확인하세요');
+      // 메모는 창을 연 뒤 다른 곳에서 바뀌지 않았을 때만 바꾼다(옛 화면은 메모를 보내지 않음).
+      const note = op.note === undefined ? undefined : text(op.note, 1000, '메모');
+      if (note !== undefined && note !== (goal.note || '') && (goal.note || '') !== String(op.prev_note ?? '')) throw new Error('메모를 다른 곳에서 먼저 고쳐서 덮어쓰지 않았어요');
+      const date = ended ? (op.date !== undefined ? op.date : goal.ended_date) : undefined;
+      if (goal.status === op.status && goal.ended_date === date && (note === undefined || note === (goal.note || ''))) return false;
       goal.status = op.status;
+      if (date) goal.ended_date = date; else delete goal.ended_date;
+      if (note !== undefined) goal.note = note;
     } else if (op.type === 'updateGoal') {
       const next = op.goal || {}, prev = op.prev || {};
       if (!PERIODS[next.period]) throw new Error('기간을 고르세요');
@@ -126,9 +145,13 @@
       if (!DATE.test(next.set_date)) throw new Error('수립 날짜를 확인하세요');
       const goal = area.goals.find(g => g && g.id === op.id);
       if (!goal) throw new Error('목표를 찾을 수 없음');
-      if (goal.period === next.period && goal.title === title && goal.set_date === next.set_date) return false;
-      if (goal.period !== prev.period || goal.title !== prev.title || goal.set_date !== prev.set_date) throw new Error('다른 곳에서 먼저 고쳐서 덮어쓰지 않았어요');
+      // 메모는 새 화면만 보낸다. 옛 화면이 보낸 수정은 메모를 건드리지 않는다.
+      const withNote = next.note !== undefined, note = withNote ? text(next.note, 1000, '메모') : (goal.note || '');
+      if (goal.period === next.period && goal.title === title && goal.set_date === next.set_date && (goal.note || '') === note) return false;
+      if (goal.period !== prev.period || goal.title !== prev.title || goal.set_date !== prev.set_date ||
+          (withNote && prev.note !== undefined && (goal.note || '') !== prev.note && (goal.note || '') !== note)) throw new Error('다른 곳에서 먼저 고쳐서 덮어쓰지 않았어요');
       Object.assign(goal, { period: next.period, title, set_date: next.set_date });
+      if (withNote) goal.note = note;
     } else if (op.type === 'deleteGoal') {
       const i = area.goals.findIndex(g => g && g.id === op.id);
       if (i < 0) return false;
@@ -167,6 +190,6 @@
 
   function monthLabel(date) { const [y, m] = date.split('-'); return `${y}년 ${Number(m)}월`; }
 
-  const api = { AREAS, PERIODS, STATUS, KINDS, emptyData, normalize, goalsInOrder, logsNewestFirst, latestGoal, featuredGoal, homeGoal, opEdit, opDelete, opFeatured, addGoal, addLog, setFinalGoal, setStatus, opGoal, opLog, opFinal, opStatus, applyOp, monthLabel };
+  const api = { AREAS, PERIODS, STATUS, KINDS, emptyData, normalize, goalsInOrder, activeGoals, endedGoals, logsNewestFirst, latestGoal, featuredGoal, homeGoal, opEdit, opDelete, opFeatured, addGoal, addLog, setFinalGoal, setStatus, opGoal, opLog, opFinal, opStatus, applyOp, monthLabel };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.GoalsCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);

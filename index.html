@@ -10,6 +10,7 @@
 <style>
   :root { --ink:#1f2433; --sub:#5a6074; --mid:#3d4457; --line:#e4e1ec; --bg:#f3f1f7; --brand:#4a4f8f; }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   html, body { margin: 0; height: 100%; }
   body { background: var(--bg); font-family: 'Noto Sans KR', system-ui, sans-serif; color: var(--ink); }
   .app { max-width: 560px; margin: 0 auto; min-height: 100%; display: flex; flex-direction: column; background: var(--bg); }
@@ -44,6 +45,11 @@
   .goal-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
   .goal-title { font-size: 14px; font-weight: 500; line-height: 1.45; overflow-wrap: anywhere; }
   .goal-meta { font-size: 12px; color: var(--sub); }
+  .memo { font-size: 12px; line-height: 1.5; color: var(--mid); white-space: pre-line; overflow-wrap: anywhere; }
+  article.ended.done .review-tag { color: #2f7a5f; background: #dff1e8; }
+  article.ended.dropped { opacity: .75; }
+  article.ended.dropped .review-tag { color: var(--sub); background: #ecebf0; }
+  .finish-goal { margin: 0 0 12px; font-size: 15px; font-weight: 700; line-height: 1.45; overflow-wrap: anywhere; }
   .goal-actions { display: flex; gap: 16px; }
   .goal-actions .link { min-height: 32px; }
   .link.danger { color: #b3261e; margin-left: auto; }
@@ -62,9 +68,6 @@
   dialog { border: 0; border-radius: 20px 20px 0 0; padding: 20px; width: 100%; max-width: 560px; margin: auto auto 0; }
   dialog::backdrop { background: rgba(31,36,51,.45); }
   dialog h2 { margin: 0 0 12px; font-size: 17px; color: var(--ink); }
-  .seg { display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: wrap; }
-  .seg button { flex: 1; min-height: 40px; border-radius: 10px; border: 1px solid #d8d4e3; background: #fff; font: inherit; font-size: 14px; cursor: pointer; color: var(--mid); }
-  .seg button[aria-pressed="true"] { background: var(--brand); border-color: var(--brand); color: #fff; font-weight: 700; }
   label.f { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--mid); margin-bottom: 10px; }
   label.f input, label.f select, label.f textarea { font: inherit; font-size: 16px; padding: 10px; border: 1px solid #d8d4e3; border-radius: 10px; background: #fff; color: var(--ink); }
   textarea { min-height: 96px; resize: vertical; }
@@ -106,28 +109,24 @@
   <main id="main"></main>
 </div>
 
-<button class="fab" id="fab" aria-label="새 목표 또는 기록 쓰기">
+<button class="fab" id="fab" aria-label="새 목표 쓰기">
   <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
 </button>
 
 <dialog id="sheet" aria-labelledby="sheet-title">
   <form method="dialog" id="sheet-form">
-    <h2 id="sheet-title">새로 쓰기</h2>
-    <div class="seg" id="kind-seg" role="group" aria-label="쓸 것">
-      <button type="button" data-kind="goal">목표</button>
-      <button type="button" data-kind="log">기록</button>
-    </div>
+    <h2 id="sheet-title">새 목표</h2>
     <label class="f" id="area-field">분야<select id="f-area"></select></label>
     <div id="goal-fields">
       <label class="f">기간<select id="f-period"></select></label>
       <label class="f">목표<input id="f-goal-title" maxlength="200" autocomplete="off"></label>
       <label class="f">수립 날짜<input id="f-set-date" type="date"></label>
+      <label class="f">메모<textarea id="f-goal-note" maxlength="1000" placeholder="안 적어도 돼요"></textarea></label>
     </div>
-    <div id="log-fields">
-      <label class="f">날짜<input id="f-log-date" type="date"></label>
-      <label class="f">제목<input id="f-log-title" maxlength="200" autocomplete="off"></label>
-      <label class="f">내용<textarea id="f-log-body" maxlength="4000"></textarea></label>
-      <label class="f">종류<select id="f-kind"></select></label>
+    <div id="finish-fields">
+      <p class="finish-goal" id="finish-goal"></p>
+      <label class="f">끝난 날짜<input id="f-end-date" type="date"></label>
+      <label class="f">메모<textarea id="f-end-note" maxlength="1000" placeholder="안 적어도 돼요"></textarea></label>
     </div>
     <div id="final-fields">
       <label class="f">최종목표<textarea id="f-final" maxlength="1000"></textarea></label>
