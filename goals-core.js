@@ -87,6 +87,97 @@
     return true;
   }
 
+  // ── 나폴레온 힐 하루 3분 루틴: 선언문 · 아침(읽음·작은 행동·떠올림) · 저녁(한 일·잘한 일 3가지) · 주간 점검 ──
+  // 선언문을 아직 안 고쳤으면 아래 문장(2026-12-30 마스터가 고른 B안)을 보여 준다. 자료에는 고쳤을 때만 저장.
+  const DEFAULT_DECLARATION = '2027년, 나는 매일 새벽 4시에 일어나 그 시간으로 가족의 자가와 경제적 자유를 만든다. 대가는 유튜브와 늦은 폰을 끊는 것이고, 계획은 매일 작은 행동 하나를 끝내는 것이다.';
+  const DAILY_START = '2026-12-28'; // 이 날(월) 이후만 기록
+  const WEEK_QUESTIONS = [
+    '목표가 문제인가, 지금 계획이 문제인가?',
+    '행동 단위가 너무 큰가?',
+    '필요한 지식이나 도움이 부족한가?',
+    '이번 주에는 무엇을 더 작게 시험할 수 있는가?',
+    '다음 점검 전까지 할 최소 행동은?'
+  ];
+  const str = v => (typeof v === 'string' ? v : '');
+  const trimEnd = list => { const a = list.slice(); while (a.length && !a[a.length - 1]) a.pop(); return a; };
+  function declaration(data) {
+    const d = data.declaration;
+    return isObject(d) && typeof d.text === 'string' && d.text ? d.text : DEFAULT_DECLARATION;
+  }
+  // 기록한 날이면 { read, action, pictured, done, wins }, 아니면 null.
+  function dailyDay(data, date) {
+    const d = isObject(data.daily) && isObject(data.daily.days) ? data.daily.days[date] : null;
+    if (!isObject(d)) return null;
+    return { read: d.read === true, action: str(d.action), pictured: d.pictured === true, done: str(d.done),
+      wins: (Array.isArray(d.wins) ? d.wins : []).slice(0, 3).map(str) };
+  }
+  // 그 주(월요일 날짜)의 질문 5개 답. 안 했으면 null.
+  function weekCheck(data, monday) {
+    const w = isObject(data.daily) && isObject(data.daily.weeks) ? data.daily.weeks[monday] : null;
+    if (!isObject(w)) return null;
+    const answers = (Array.isArray(w.answers) ? w.answers : []).slice(0, 5).map(str);
+    while (answers.length < 5) answers.push('');
+    return { answers };
+  }
+  const opDeclaration = (value, prev) => makeVirtueOp('setDeclaration', { text: String(value || '').trim(), prev: String(prev || '') });
+  // fields: read, pictured(참·거짓), action, done(글), wins(글 3개까지). 보낸 칸만 바뀐다.
+  const opDailyDay = (date, fields) => makeVirtueOp('setDailyDay', { date, ...fields });
+  const opWeekCheck = (week, answers) => makeVirtueOp('setWeekCheck', { week, answers });
+  const ROUTINE_TYPES = ['setDeclaration', 'setDailyDay', 'setWeekCheck'];
+
+  function applyRoutineOp(data, op, today) {
+    const fmt = () => new Error('자료 형식 오류');
+    if (data.daily !== undefined && (!isObject(data.daily) || (data.daily.days !== undefined && !isObject(data.daily.days)) ||
+        (data.daily.weeks !== undefined && !isObject(data.daily.weeks)))) throw fmt();
+    const box = key => { if (!data.daily) data.daily = {}; if (!data.daily[key]) data.daily[key] = {}; return data.daily[key]; };
+    if (op.type === 'setDeclaration') {
+      if (data.declaration !== undefined && !isObject(data.declaration)) throw fmt();
+      const next = text(op.text, 300, '선언문'), shown = declaration(data);
+      if ((next || DEFAULT_DECLARATION) === shown) return false;
+      if (shown !== String(op.prev || '')) throw new Error('다른 곳에서 먼저 고쳐서 덮어쓰지 않았어요');
+      if (next && next !== DEFAULT_DECLARATION) data.declaration = { text: next, updated_at: new Date().toISOString() };
+      else delete data.declaration; // 비우면 처음 문장으로
+    } else if (op.type === 'setDailyDay') {
+      if (!realDate(op.date) || op.date < DAILY_START) throw new Error('날짜를 확인하세요');
+      if (op.date > today) throw new Error('아직 오지 않은 날이에요');
+      const cur = dailyDay(data, op.date) || { read: false, action: '', pictured: false, done: '', wins: [] };
+      const next = { ...cur };
+      let any = false;
+      for (const k of ['read', 'pictured']) if (op[k] !== undefined) { if (typeof op[k] !== 'boolean') throw fmt(); next[k] = op[k]; any = true; }
+      if (op.action !== undefined) { next.action = text(op.action, 200, '작은 행동'); any = true; }
+      if (op.done !== undefined) { next.done = text(op.done, 1000, '한 일'); any = true; }
+      if (op.wins !== undefined) {
+        if (!Array.isArray(op.wins) || op.wins.length > 3) throw fmt();
+        next.wins = op.wins.map(w => text(w, 200, '잘한 일')); any = true;
+      }
+      if (!any) throw fmt();
+      const compact = d => {
+        const o = {}, wins = trimEnd(d.wins);
+        if (d.read) o.read = true;
+        if (d.action) o.action = d.action;
+        if (d.pictured) o.pictured = true;
+        if (d.done) o.done = d.done;
+        if (wins.length) o.wins = wins;
+        return o;
+      };
+      const before = compact(cur), after = compact(next);
+      if (JSON.stringify(before) === JSON.stringify(after)) return false;
+      const days = box('days');
+      if (Object.keys(after).length) days[op.date] = after; else delete days[op.date];
+    } else {
+      if (!realDate(op.week) || mondayOf(op.week) !== op.week || op.week < mondayOf(DAILY_START)) throw new Error('주를 확인하세요');
+      if (op.week > today) throw new Error('아직 오지 않은 주예요');
+      if (!Array.isArray(op.answers) || op.answers.length > 5) throw fmt();
+      const answers = trimEnd(op.answers.map(a => text(a, 500, '점검 답')));
+      const cur = weekCheck(data, op.week), curAnswers = cur ? trimEnd(cur.answers) : null;
+      if (cur ? JSON.stringify(curAnswers) === JSON.stringify(answers) : !answers.length) return false;
+      const weeks = box('weeks');
+      if (answers.length) weeks[op.week] = { answers }; else delete weeks[op.week];
+    }
+    touch(data);
+    return true;
+  }
+
   function emptyData() {
     return { version: 1, updated_at: '', areas: AREAS.map(a => ({ id: a.id, label: a.label, final_goal: '', goals: [], logs: [] })) };
   }
@@ -172,6 +263,7 @@
   // 바꾼 게 있으면 true, 이미 반영돼 있으면 false, 잘못된 것은 오류. 다른 항목은 건드리지 않는다.
   function applyOp(data, op, today = koreaToday()) {
     if (op && ['setVirtueMark', 'setVirtueChecked', 'setVirtueDay'].includes(op.type)) return applyVirtueOp(data, op, today);
+    if (op && ROUTINE_TYPES.includes(op.type)) return applyRoutineOp(data, op, today);
     if (!op || !AREAS.some(a => a.id === op.area)) throw new Error('분야를 찾을 수 없음');
     const area = find(data, op.area);
     if (op.type === 'addGoal') {
@@ -263,6 +355,6 @@
 
   function monthLabel(date) { const [y, m] = date.split('-'); return `${y}년 ${Number(m)}월`; }
 
-  const api = { VIRTUES, VIRTUE_START, addDays, mondayOf, virtueWeek, virtueDay, opVirtueMark, opVirtueChecked, opVirtueDay, AREAS, PERIODS, STATUS, KINDS, emptyData, normalize, goalsInOrder, activeGoals, endedGoals, logsNewestFirst, latestGoal, featuredGoal, homeGoal, opEdit, opDelete, opFeatured, addGoal, addLog, setFinalGoal, setStatus, opGoal, opLog, opFinal, opStatus, applyOp, monthLabel };
+  const api = { DEFAULT_DECLARATION, DAILY_START, WEEK_QUESTIONS, declaration, dailyDay, weekCheck, opDeclaration, opDailyDay, opWeekCheck, VIRTUES, VIRTUE_START, addDays, mondayOf, virtueWeek, virtueDay, opVirtueMark, opVirtueChecked, opVirtueDay, AREAS, PERIODS, STATUS, KINDS, emptyData, normalize, goalsInOrder, activeGoals, endedGoals, logsNewestFirst, latestGoal, featuredGoal, homeGoal, opEdit, opDelete, opFeatured, addGoal, addLog, setFinalGoal, setStatus, opGoal, opLog, opFinal, opStatus, applyOp, monthLabel };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.GoalsCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);

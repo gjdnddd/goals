@@ -3,8 +3,12 @@
   const Core = window.GoalsCore, Store = window.GoalsStore;
   const HOME = { id: 'main', label: '홈', color: '#4a4f8f' };
   const VIRTUE = { id: 'virtues', label: '13덕목', color: '#3a3f7c' };
-  const isTab = id => id === 'main' || id === 'virtues' || Core.AREAS.some(a => a.id === id);
+  const TODAY = { id: 'today', label: '오늘', color: '#8a6626' };
+  const isTab = id => id === 'main' || id === 'virtues' || id === 'today' || Core.AREAS.some(a => a.id === id);
   let weekStart = '', openVirtue = 0;
+  // 오늘 탭: 보고 있는 날짜, 저장 전 적던 글(체크를 눌러 화면이 다시 그려져도 남게).
+  let dayDate = '', declPrev = '';
+  const drafts = {}, weekDrafts = {};
   const $ = id => document.getElementById(id);
   let data = Core.emptyData(), tab = 'main', notice = '';
   let sheetKind = 'goal', editing = null, finishing = null, finalPrev = '', link = Store.getKey() ? 'wait' : 'nokey';
@@ -15,7 +19,7 @@
   const area = id => data.areas.find(a => a.id === id);
 
   function renderTabs() {
-    $('tabs').innerHTML = [HOME, VIRTUE].concat(Core.AREAS).map(a => {
+    $('tabs').innerHTML = [HOME, TODAY, VIRTUE].concat(Core.AREAS).map(a => {
       const on = a.id === tab;
       return `<button type="button" data-tab="${a.id}" ${on ? 'aria-current="page"' : ''} style="${on ? `background:${a.color};border-color:${a.color}` : ''}">${esc(a.label)}</button>`;
     }).join('');
@@ -30,7 +34,13 @@
         <span class="card-meta">${g ? `${Core.PERIODS[g.period]} · ${Core.monthLabel(g.set_date)} 수립` : '+ 버튼으로 첫 목표 적기'}</span>
       </button>`;
     }).join('');
-    return `<p class="hint">★는 대표로 고른 목표, 나머지는 가장 최근에 세운 진행 중 목표예요. 누르면 그 분야로 가요.</p><div class="grid">${cards}</div>`;
+    const now = today(), day = Core.dailyDay(data, now), read = !!(day && day.read);
+    const decl = `<section class="decl" aria-label="나의 선언문">
+        <span class="decl-lab">나의 선언문<button type="button" class="link" data-action="decl">고치기</button></span>
+        <p>${esc(Core.declaration(data))}</p>
+        <button type="button" class="read ${read ? 'done' : ''}" data-daily="read" data-date="${now}" aria-pressed="${read}">${read ? '✓ 오늘 읽음' : '☐ 소리 내어 읽었어요'}</button>
+      </section>`;
+    return `${decl}<p class="hint">★는 대표로 고른 목표, 나머지는 가장 최근에 세운 진행 중 목표예요. 누르면 그 분야로 가요.</p><div class="grid">${cards}</div>`;
   }
 
   function renderArea(id) {
@@ -121,6 +131,56 @@
       ${notes ? `<div class="notes">${notes}</div>` : ''}`;
   }
 
+  // 오늘 3분: 아침(선언문·작은 행동·떠올리기) · 저녁(한 일·잘한 일 3가지·13덕목) · 주 1회 질문 5개.
+  function renderToday() {
+    const now = today();
+    if (!dayDate || dayDate > now || dayDate < Core.DAILY_START) dayDate = now < Core.DAILY_START ? Core.DAILY_START : now;
+    const d = dayDate, rec = Core.dailyDay(data, d) || { read: false, action: '', pictured: false, done: '', wins: [] };
+    const dr = drafts[d] || {};
+    const val = k => (dr[k] !== undefined ? dr[k] : rec[k]);
+    const win = i => (dr.wins && dr.wins[i] !== undefined ? dr.wins[i] : rec.wins[i] || '');
+    const ck = (k, label) => `<button type="button" class="step" data-daily="${k}" data-date="${d}" aria-pressed="${rec[k]}"><span class="ck ${rec[k] ? 'on' : ''}">${rec[k] ? '✓' : ''}</span><span>${label}</span></button>`;
+    const md = x => `${Number(x.slice(5, 7))}월 ${Number(x.slice(8))}일 (${'일월화수목금토'[new Date(x + 'T00:00:00Z').getUTCDay()]})`;
+    let virtue;
+    if (d >= Core.VIRTUE_START) {
+      const v = Core.virtueDay(data, d), focus = Core.virtueWeek(d).virtue;
+      virtue = `<div class="box"><div class="t">13덕목 · 어긴 것만 점 <small>이번 주 중점: ${focus.name}</small></div>
+        <div class="vrow">${Core.VIRTUES.map(x => { const on = !!v && v.marks.includes(x.no);
+          return `<button type="button" class="${x.no === focus.no ? 'focus' : ''}" data-mark="${x.no}" data-date="${d}" aria-pressed="${on}" aria-label="${x.name}">${x.name}${on ? '<i></i>' : ''}</button>`; }).join('')}</div>
+        <button type="button" class="step" data-check="${d}" aria-pressed="${!!v}"><span class="ck ${v ? 'on' : ''}">${v ? '✓' : ''}</span><span>오늘 13덕목 점검함 (다 지켰으면 이것만)</span></button>
+        <p class="hint">13덕목 탭과 같은 기록이에요.</p></div>`;
+    } else virtue = `<p class="hint">13덕목 점검은 2027년 1월 4일부터 여기에도 나와요.</p>`;
+    const monday = Core.mondayOf(d), wk = Array.from({ length: 7 }, (_, i) => Core.addDays(monday, i));
+    const reads = wk.filter(x => (Core.dailyDay(data, x) || {}).read).length, dones = wk.filter(x => (Core.dailyDay(data, x) || {}).done).length;
+    const saved = (Core.weekCheck(data, monday) || { answers: ['', '', '', '', ''] }).answers, wd = weekDrafts[monday] || [];
+    const questions = Core.WEEK_QUESTIONS.map((q, i) => `<label class="q"><b>${i + 1}.</b> ${q}
+        <input class="tf" data-wdraft="${i}" data-week="${monday}" maxlength="500" value="${esc(wd[i] !== undefined ? wd[i] : saved[i])}" placeholder="안 적어도 돼요"></label>`).join('');
+    return `<div class="week-nav">
+        <button type="button" class="link" data-day="-1" ${d > Core.DAILY_START ? '' : 'disabled'}>‹ 전날</button>
+        <b>${md(d)}${d === now ? ' · 오늘' : ''}</b>
+        <button type="button" class="link" data-day="1" ${d < now ? '' : 'disabled'}>다음 날 ›</button>
+      </div>
+      <section class="decl small" aria-label="나의 선언문"><span class="decl-lab">나의 선언문</span><p>${esc(Core.declaration(data))}</p></section>
+      <div class="box"><div class="t">☀ 아침 <small>기상 직후 1분</small></div>
+        ${ck('read', '선언문을 소리 내어 읽었다')}
+        <label class="q">오늘의 가장 작은 행동 1개 <small>(5초 안에 시작)</small>
+          <input class="tf" data-draft="action" data-date="${d}" maxlength="200" value="${esc(val('action'))}" placeholder="예: 50분 집중 1번 + 책 20쪽"></label>
+        ${ck('pictured', '그 행동을 하는 장면을 짧게 떠올렸다')}
+      </div>
+      <div class="box"><div class="t">🌙 저녁 <small>7시 반 · 듀엣과 함께</small></div>
+        <label class="q">한 일 (실행 증거)
+          <textarea class="tf" data-draft="done" data-date="${d}" maxlength="1000" placeholder="오늘 실제로 한 것">${esc(val('done'))}</textarea></label>
+        <span class="q">오늘 잘한 일 3가지</span>
+        ${[0, 1, 2].map(i => `<span class="num"><span>${i + 1}</span><input class="tf" data-draft="win" data-i="${i}" data-date="${d}" maxlength="200" value="${esc(win(i))}" aria-label="잘한 일 ${i + 1}"></span>`).join('')}
+        <button type="button" class="btn" data-save="day" data-date="${d}">오늘 기록 저장</button>
+      </div>
+      ${virtue}
+      <h2>이번 주 점검 <small class="sub">${Number(monday.slice(5, 7))}/${Number(monday.slice(8))} ~ · 선언문 읽음 ${reads}/7 · 실행 증거 ${dones}/7</small></h2>
+      <div class="box">${questions}
+        <button type="button" class="btn" data-save="week" data-week="${monday}">주간 점검 저장</button>
+      </div>`;
+  }
+
   function linkText() {
     const n = Store.pending(), wait = n ? ` · 보낼 것 ${n}건` : '';
     if (link === 'nokey') return '이 기기에만 저장 중' + wait;
@@ -132,18 +192,18 @@
 
   function render() {
     renderTabs();
-    const home = tab === 'main', virtue = tab === 'virtues';
-    $('head-kicker').textContent = virtue ? '2027 · 13덕목' : '2026 · 6대 목표';
-    $('head-title').textContent = home ? '나의 목표 일기' : virtue ? '하루 점검' : def(tab).label;
-    $('head-sub').textContent = home ? '여섯 분야의 지금 목표를 한눈에' : virtue ? '한 주에 한 덕목, 매일 열셋을 돌아봐요' : '최종목표 아래로 세운 목표와 기록이 쌓여요';
-    $('fab').hidden = virtue;
-    $('main').innerHTML = (home ? renderHome() : virtue ? renderVirtues() : renderArea(tab)) + (notice ? `<p class="status" role="alert">${esc(notice)}</p>` : '') +
+    const home = tab === 'main', virtue = tab === 'virtues', daily = tab === 'today';
+    $('head-kicker').textContent = virtue ? '2027 · 13덕목' : daily ? '나폴레온 힐 · 하루 3분' : '2026 · 6대 목표';
+    $('head-title').textContent = home ? '나의 목표 일기' : virtue ? '하루 점검' : daily ? '오늘 3분' : def(tab).label;
+    $('head-sub').textContent = home ? '여섯 분야의 지금 목표를 한눈에' : virtue ? '한 주에 한 덕목, 매일 열셋을 돌아봐요' : daily ? '아침 1분, 저녁 2분, 주 1회 점검' : '최종목표 아래로 세운 목표와 기록이 쌓여요';
+    $('fab').hidden = virtue || daily;
+    $('main').innerHTML = (home ? renderHome() : virtue ? renderVirtues() : daily ? renderToday() : renderArea(tab)) + (notice ? `<p class="status" role="alert">${esc(notice)}</p>` : '') +
       `<p class="status">${esc(linkText())} <button type="button" class="link" data-action="connect">연결 설정</button></p>`;
   }
 
   function go(id) {
     tab = isTab(id) ? id : 'main';
-    weekStart = ''; openVirtue = 0;
+    weekStart = ''; openVirtue = 0; dayDate = '';
     if (location.hash.slice(1) !== tab) history.replaceState(null, '', tab === 'main' ? location.pathname : '#' + tab);
     render(); window.scrollTo(0, 0);
   }
@@ -172,7 +232,7 @@
     } catch (e) {
       data = JSON.parse(before);
       $('sheet-err').textContent = e.message || '저장하지 못했어요';
-      if (tab === 'virtues') notice = e.message || '저장하지 못했어요';
+      if (tab === 'virtues' || tab === 'today' || tab === 'main') notice = e.message || '저장하지 못했어요';
       render();
       return false;
     }
@@ -190,7 +250,8 @@
     $('goal-fields').hidden = kind !== 'goal' && kind !== 'edit';
     $('finish-fields').hidden = kind !== 'finish';
     $('final-fields').hidden = kind !== 'final';
-    $('sheet-title').textContent = kind === 'final' ? `${def(tab).label} 최종목표` : kind === 'connect' ? '연결 설정' : kind === 'edit' ? '목표 수정'
+    $('decl-fields').hidden = kind !== 'decl';
+    $('sheet-title').textContent = kind === 'decl' ? '나의 선언문' : kind === 'final' ? `${def(tab).label} 최종목표` : kind === 'connect' ? '연결 설정' : kind === 'edit' ? '목표 수정'
       : kind === 'finish' ? (finishing.status === 'done' ? '완료로' : '중단으로') + ' 기록에 옮기기' : '새 목표';
   }
   function openSheet(kind) {
@@ -200,6 +261,7 @@
     $('f-set-date').value = today();
     if (kind === 'final') { finalPrev = area(tab).final_goal; $('f-final').value = finalPrev; }
     if (kind === 'connect') $('f-key').value = Store.getKey();
+    if (kind === 'decl') { declPrev = Core.declaration(data); $('f-decl').value = declPrev; }
     if (kind === 'edit') { $('f-period').value = editing.period; $('f-goal-title').value = editing.title; $('f-set-date').value = editing.set_date; $('f-goal-note').value = editing.note || ''; }
     if (kind === 'finish') { $('finish-goal').textContent = finishing.title; $('f-end-date').value = today(); $('f-end-note').value = finishing.prevNote; }
     setKind(kind);
@@ -214,6 +276,26 @@
     if (t) return go(t.dataset.tab);
     if (e.target.closest('[data-action="final"]')) return openSheet('final');
     if (e.target.closest('[data-action="connect"]')) return openSheet('connect');
+    if (e.target.closest('[data-action="decl"]')) return openSheet('decl');
+    const r = e.target.closest('button[data-daily], button[data-day], button[data-save]');
+    if (r) {
+      const d = r.dataset;
+      if (d.daily) return commit(() => Core.opDailyDay(d.date, { [d.daily]: r.getAttribute('aria-pressed') !== 'true' }));
+      if (d.day) { dayDate = Core.addDays(dayDate, Number(d.day)); return render(); }
+      if (d.save === 'day') {
+        const dr = drafts[d.date] || {}, rec = Core.dailyDay(data, d.date) || { action: '', done: '', wins: [] };
+        const wins = [0, 1, 2].map(i => (dr.wins && dr.wins[i] !== undefined ? dr.wins[i] : rec.wins[i] || ''));
+        const fields = { action: dr.action !== undefined ? dr.action : rec.action, done: dr.done !== undefined ? dr.done : rec.done, wins };
+        if (commit(() => Core.opDailyDay(d.date, fields))) { delete drafts[d.date]; notice = '오늘 기록을 저장했어요'; render(); }
+        return;
+      }
+      if (d.save === 'week') {
+        const saved = (Core.weekCheck(data, d.week) || { answers: ['', '', '', '', ''] }).answers, wd = weekDrafts[d.week] || [];
+        const answers = saved.map((a, i) => (wd[i] !== undefined ? wd[i] : a));
+        if (commit(() => Core.opWeekCheck(d.week, answers))) { delete weekDrafts[d.week]; notice = '주간 점검을 저장했어요'; render(); }
+        return;
+      }
+    }
     const v = e.target.closest('button[data-mark], button[data-check], button[data-week], button[data-virtue]');
     if (v) {
       const d = v.dataset, on = v.getAttribute('aria-pressed') !== 'true';
@@ -243,6 +325,17 @@
     finishing = { id: g.id, title: g.title, status: s.value, prevNote: g.note || '' };
     openSheet('finish');
   });
+  // 오늘 탭에서 적는 글은 저장 버튼을 누를 때까지 화면 메모리에 둔다.
+  document.addEventListener('input', e => {
+    const t = e.target;
+    if (t.dataset.draft) {
+      const dr = drafts[t.dataset.date] || (drafts[t.dataset.date] = {});
+      if (t.dataset.draft === 'win') { if (!dr.wins) dr.wins = []; dr.wins[Number(t.dataset.i)] = t.value; } else dr[t.dataset.draft] = t.value;
+    } else if (t.dataset.wdraft) {
+      const wd = weekDrafts[t.dataset.week] || (weekDrafts[t.dataset.week] = []);
+      wd[Number(t.dataset.wdraft)] = t.value;
+    }
+  });
   $('sheet').addEventListener('close', () => { if (sheetKind === 'finish') render(); });
   $('fab').addEventListener('click', () => openSheet('goal'));
   $('sheet-cancel').addEventListener('click', () => $('sheet').close());
@@ -261,6 +354,7 @@
     const ok = commit(() => {
       if (sheetKind === 'edit') return Core.opEdit(tab, editing.id, { period: $('f-period').value, title: $('f-goal-title').value, set_date: $('f-set-date').value, note: $('f-goal-note').value }, editing);
       if (sheetKind === 'goal') return Core.opGoal(areaId, { period: $('f-period').value, title: $('f-goal-title').value, set_date: $('f-set-date').value, note: $('f-goal-note').value.trim() });
+      if (sheetKind === 'decl') return Core.opDeclaration($('f-decl').value, declPrev);
       if (sheetKind === 'finish') return Core.opStatus(tab, finishing.id, finishing.status, { date: $('f-end-date').value, note: $('f-end-note').value, prevNote: finishing.prevNote });
       return Core.opFinal(tab, $('f-final').value, finalPrev);
     });

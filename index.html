@@ -102,6 +102,31 @@
   .book tfoot button { color: #2f7a5f; font-weight: 700; font-size: 17px; }
   .motto { margin: 0; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; font-size: 14px; line-height: 1.6; word-break: keep-all; }
   .center { text-align: center; }
+  .decl { background: #fffaf0; border: 1.5px solid #d9c59a; border-radius: 16px; padding: 14px 16px 12px; display: flex; flex-direction: column; gap: 8px; }
+  .decl-lab { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 700; color: #7a5c1e; }
+  .decl-lab .link { color: #7a5c1e; }
+  .decl p { margin: 0; font-size: 16px; font-weight: 700; line-height: 1.6; word-break: keep-all; white-space: pre-line; }
+  .decl.small p { font-size: 14px; font-weight: 500; }
+  .decl .read { align-self: flex-start; min-height: 40px; padding: 0 14px; border-radius: 20px; border: 1px solid #b08a3a; background: #fff; font: inherit; font-size: 14px; color: #7a5c1e; cursor: pointer; }
+  .decl .read.done { background: #2f7a5f; border-color: #2f7a5f; color: #fff; }
+  .box { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+  .box .t { display: flex; justify-content: space-between; align-items: center; font-size: 15px; font-weight: 700; }
+  .box .t small, h2 .sub { font-size: 12px; font-weight: 400; color: var(--sub); }
+  .step { display: flex; gap: 10px; align-items: center; min-height: 40px; padding: 0; border: 0; background: none; font: inherit; font-size: 14px; color: var(--ink); text-align: left; cursor: pointer; }
+  .ck { flex-shrink: 0; width: 24px; height: 24px; border-radius: 7px; border: 1.5px solid #a9a3bb; display: flex; align-items: center; justify-content: center; font-size: 15px; color: #fff; }
+  .ck.on { background: #2f7a5f; border-color: #2f7a5f; }
+  .q { display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: var(--mid); line-height: 1.5; }
+  .q small { color: var(--sub); }
+  .q b { color: #3a3f7c; }
+  .tf { font: inherit; font-size: 16px; padding: 10px; border: 1px solid #d8d4e3; border-radius: 10px; background: #fff; color: var(--ink); width: 100%; }
+  textarea.tf { min-height: 72px; }
+  .num { display: flex; gap: 8px; align-items: center; }
+  .num > span { width: 16px; font-size: 13px; color: var(--sub); text-align: right; }
+  .vrow { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+  .vrow button { position: relative; height: 42px; border: 1px solid #e6dcc4; border-radius: 8px; background: #fffdf8; font: inherit; font-size: 12px; color: var(--ink); cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; }
+  .vrow button.focus { background: #f6e7c1; font-weight: 700; }
+  .vrow i { width: 9px; height: 9px; border-radius: 5px; background: var(--ink); }
+  .btn { min-height: 46px; border-radius: 12px; border: 1px solid var(--brand); background: var(--brand); color: #fff; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
   .notes p { margin: 0 0 6px; font-size: 13px; line-height: 1.6; color: var(--mid); overflow-wrap: anywhere; }
 </style>
 </head>
@@ -160,6 +185,10 @@
     <div id="final-fields">
       <label class="f">최종목표<textarea id="f-final" maxlength="1000"></textarea></label>
     </div>
+    <div id="decl-fields">
+      <label class="f">선언문<textarea id="f-decl" maxlength="300"></textarea></label>
+      <p class="hint">목표·기한·대가·계획을 한 문장으로. 비우고 저장하면 처음 문장으로 돌아가요.</p>
+    </div>
     <div id="connect-fields">
       <label class="f">접속 키<input id="f-key" type="password" autocomplete="off"></label>
       <p class="hint">이 기기에만 저장돼요. 비우고 저장하면 연결을 끊어요.</p>
@@ -172,8 +201,8 @@
   </form>
 </dialog>
 
-<script src="goals-core.js?v=20261229"></script>
-<script src="store.js?v=20261229"></script>
-<script src="app.js?v=20261229"></script>
+<script src="goals-core.js?v=20261230"></script>
+<script src="store.js?v=20261230"></script>
+<script src="app.js?v=20261230"></script>
 </body>
 </html>
