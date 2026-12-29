@@ -78,6 +78,31 @@
   .row button { flex: 1; min-height: 46px; border-radius: 12px; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; border: 1px solid #d8d4e3; background: #fff; color: var(--mid); }
   .row button.primary { background: var(--brand); border-color: var(--brand); color: #fff; }
   .err { color: #b3261e; font-size: 13px; min-height: 18px; margin: 0 0 8px; }
+  .focus-card { background: #fffaf0; border: 1px solid #d9c59a; border-radius: 16px; padding: 18px 16px; text-align: center; display: flex; flex-direction: column; gap: 4px; word-break: keep-all; }
+  .focus-card span { font-size: 12px; font-weight: 700; color: #7a5c1e; }
+  .focus-card strong { font-size: 36px; color: #3a3f7c; line-height: 1.3; }
+  .focus-card p { margin: 0; font-size: 16px; line-height: 1.6; }
+  .week-nav { display: flex; justify-content: space-between; align-items: center; font-size: 14px; }
+  .week-nav .link { min-height: 40px; }
+  .week-nav .link:disabled { color: #b4b0c0; text-decoration: none; cursor: default; }
+  .book { background: #fffdf8; border: 1px solid #d9c59a; border-radius: 14px; padding: 6px; }
+  .book table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 14px; }
+  .book thead td { width: 50px; }
+  .book th, .book td { border: 1px solid #e6dcc4; padding: 0; text-align: center; }
+  .book thead th { padding: 4px 0; font-weight: 700; }
+  .book thead small { display: block; font-size: 11px; font-weight: 400; color: var(--sub); }
+  .book thead th.today { background: #e5e8fb; }
+  .book tr.focus { background: #f6e7c1; }
+  .book button { display: flex; align-items: center; justify-content: center; width: 100%; height: 36px; border: 0; padding: 0; background: none; font: inherit; color: var(--ink); cursor: pointer; }
+  .book button:disabled { cursor: default; background: rgba(120,110,90,.05); }
+  .book tbody th button:disabled { background: none; }
+  .book tr.focus th button { font-weight: 700; }
+  .book i { width: 12px; height: 12px; border-radius: 6px; background: var(--ink); }
+  .book tfoot th { font-size: 12px; font-weight: 500; color: var(--sub); }
+  .book tfoot button { color: #2f7a5f; font-weight: 700; font-size: 17px; }
+  .motto { margin: 0; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; font-size: 14px; line-height: 1.6; word-break: keep-all; }
+  .center { text-align: center; }
+  .notes p { margin: 0 0 6px; font-size: 13px; line-height: 1.6; color: var(--mid); overflow-wrap: anywhere; }
 </style>
 </head>
 <body>
@@ -102,7 +127,7 @@
       <path d="M22 146 L30 124 L38 146 Z M40 146 L46 130 L52 146 Z M356 146 L364 120 L372 146 Z" fill="#3f3a6b"/>
     </svg>
     <div class="head">
-      <span class="kicker">2026 · 6대 목표</span>
+      <span class="kicker" id="head-kicker">2026 · 6대 목표</span>
       <h1 id="head-title">나의 목표 일기</h1>
       <p id="head-sub">여섯 분야의 지금 목표를 한눈에</p>
     </div>
@@ -147,8 +172,8 @@
   </form>
 </dialog>
 
-<script src="goals-core.js"></script>
-<script src="store.js"></script>
-<script src="app.js"></script>
+<script src="goals-core.js?v=20261229"></script>
+<script src="store.js?v=20261229"></script>
+<script src="app.js?v=20261229"></script>
 </body>
 </html>

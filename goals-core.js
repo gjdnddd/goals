@@ -15,6 +15,78 @@
   const kindOf = k => (k === 'review' ? 'monthly' : KINDS[k] ? k : 'diary');
   const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
+  // ── 13덕목 하루 점검(프랭클린). 한 주에 한 덕목 중점, 13주에 한 바퀴. 덕목 번호는 1~13. ──
+  const VIRTUE_START = '2027-01-04'; // 월요일, 절제부터
+  const VIRTUES = [
+    ['절제', '배부르도록 먹지 말고, 취하도록 마시지 않는다.'],
+    ['침묵', '나와 남에게 도움 되지 않는 말은 하지 않는다. 쓸데없는 말을 피한다.'],
+    ['질서', '물건은 제자리에, 일은 정해진 때에 한다.'],
+    ['결단', '해야 할 일은 하기로 마음먹고, 마음먹은 일은 반드시 해낸다.'],
+    ['절약', '나와 남에게 도움 되지 않는 데 돈을 쓰지 않는다. 낭비하지 않는다.'],
+    ['근면', '시간을 헛되이 쓰지 않는다. 늘 쓸모 있는 일을 하고, 필요 없는 행동은 끊는다.'],
+    ['진실', '남을 속이지 않는다. 바르고 공정하게 생각하고, 생각한 대로 말한다.'],
+    ['정의', '남에게 해를 끼치지 않고, 해야 할 도리를 빠뜨려 손해를 주지 않는다.'],
+    ['중용', '극단을 피한다. 억울한 일을 당해도 원한을 품지 않는다.'],
+    ['청결', '몸과 옷, 사는 곳을 깨끗하게 한다.'],
+    ['평정', '사소한 일이나 피할 수 없는 일에 마음이 흔들리지 않는다.'],
+    ['순결', '몸과 마음을 함부로 쓰지 않고, 나와 남의 평판을 해치지 않는다.'],
+    ['겸손', '예수와 소크라테스를 본받는다.']
+  ].map(([name, motto], i) => ({ no: i + 1, name, motto }));
+  const DAY_MS = 86400000;
+  const utc = date => Date.parse(date + 'T00:00:00Z');
+  const addDays = (date, n) => new Date(utc(date) + n * DAY_MS).toISOString().slice(0, 10);
+  const mondayOf = date => addDays(date, -((new Date(utc(date)).getUTCDay() + 6) % 7));
+  const koreaToday = () => new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
+  const realDate = d => DATE.test(d) && !Number.isNaN(utc(d)) && addDays(d, 0) === d;
+  // 그 날짜가 든 주의 중점 덕목, 몇 바퀴째, 13주 중 몇째 주. 시작 전 날짜는 첫 주로 본다.
+  function virtueWeek(date) {
+    const n = Math.max(0, Math.round((utc(mondayOf(date)) - utc(VIRTUE_START)) / (7 * DAY_MS)));
+    return { virtue: VIRTUES[n % 13], round: Math.floor(n / 13) + 1, week: (n % 13) + 1 };
+  }
+  // 점검한 날이면 { marks, note }, 아직이면 null. marks가 비면 다 지킨 날.
+  function virtueDay(data, date) {
+    const day = data.virtues && data.virtues.days && data.virtues.days[date];
+    return day ? { marks: Array.isArray(day.marks) ? day.marks : [], note: String(day.note || '') } : null;
+  }
+  const makeVirtueOp = (type, rest) => ({ opId: newId('o'), type, ...rest });
+  const opVirtueMark = (date, virtue, on) => makeVirtueOp('setVirtueMark', { date, virtue, on: !!on });
+  const opVirtueChecked = (date, on) => makeVirtueOp('setVirtueChecked', { date, on: !!on });
+  // 하루치를 통째로 저장(저녁 점검). note를 빼면 있던 메모를 둔다.
+  const opVirtueDay = (date, marks, note) => makeVirtueOp('setVirtueDay', { date, marks, ...(note === undefined ? {} : { note }) });
+  const isVirtueNo = n => Number.isInteger(n) && n >= 1 && n <= 13;
+  const isObject = v => !!v && typeof v === 'object' && !Array.isArray(v);
+
+  function applyVirtueOp(data, op, today) {
+    if (!realDate(op.date)) throw new Error('날짜를 확인하세요');
+    if (op.date < VIRTUE_START) throw new Error('13덕목 점검은 2027-01-04부터예요');
+    if (op.date > today) throw new Error('아직 오지 않은 날이에요');
+    if (data.virtues !== undefined && (!isObject(data.virtues) || (data.virtues.days !== undefined && !isObject(data.virtues.days)))) throw new Error('자료 형식 오류');
+    const cur = virtueDay(data, op.date);
+    let marks = cur ? cur.marks : [], note = cur ? cur.note : '', checked = true;
+    if (op.type === 'setVirtueMark') {
+      if (!isVirtueNo(op.virtue) || typeof op.on !== 'boolean') throw new Error('덕목 번호를 확인하세요');
+      if (!op.on && !cur) return false;
+      marks = marks.filter(n => n !== op.virtue).concat(op.on ? [op.virtue] : []);
+    } else if (op.type === 'setVirtueChecked') {
+      if (typeof op.on !== 'boolean') throw new Error('자료 형식 오류');
+      if (op.on === !!cur) return false;
+      if (!op.on && (marks.length || note)) throw new Error('점이나 메모가 있는 날은 점검 표시를 지울 수 없어요');
+      checked = op.on;
+    } else {
+      if (!Array.isArray(op.marks) || !op.marks.every(isVirtueNo)) throw new Error('덕목 번호를 확인하세요');
+      marks = [...new Set(op.marks)];
+      if (op.note !== undefined) note = text(op.note, 500, '메모');
+    }
+    marks = [...marks].sort((a, b) => a - b);
+    if (checked && cur && note === cur.note && marks.join() === cur.marks.join()) return false;
+    if (!data.virtues) data.virtues = {};
+    if (!data.virtues.days) data.virtues.days = {};
+    if (checked) data.virtues.days[op.date] = { marks, ...(note ? { note } : {}) };
+    else delete data.virtues.days[op.date];
+    touch(data);
+    return true;
+  }
+
   function emptyData() {
     return { version: 1, updated_at: '', areas: AREAS.map(a => ({ id: a.id, label: a.label, final_goal: '', goals: [], logs: [] })) };
   }
@@ -98,7 +170,8 @@
   const opFeatured = (area, id) => makeOp('setFeatured', area, { id: id || '' });
 
   // 바꾼 게 있으면 true, 이미 반영돼 있으면 false, 잘못된 것은 오류. 다른 항목은 건드리지 않는다.
-  function applyOp(data, op) {
+  function applyOp(data, op, today = koreaToday()) {
+    if (op && ['setVirtueMark', 'setVirtueChecked', 'setVirtueDay'].includes(op.type)) return applyVirtueOp(data, op, today);
     if (!op || !AREAS.some(a => a.id === op.area)) throw new Error('분야를 찾을 수 없음');
     const area = find(data, op.area);
     if (op.type === 'addGoal') {
@@ -190,6 +263,6 @@
 
   function monthLabel(date) { const [y, m] = date.split('-'); return `${y}년 ${Number(m)}월`; }
 
-  const api = { AREAS, PERIODS, STATUS, KINDS, emptyData, normalize, goalsInOrder, activeGoals, endedGoals, logsNewestFirst, latestGoal, featuredGoal, homeGoal, opEdit, opDelete, opFeatured, addGoal, addLog, setFinalGoal, setStatus, opGoal, opLog, opFinal, opStatus, applyOp, monthLabel };
+  const api = { VIRTUES, VIRTUE_START, addDays, mondayOf, virtueWeek, virtueDay, opVirtueMark, opVirtueChecked, opVirtueDay, AREAS, PERIODS, STATUS, KINDS, emptyData, normalize, goalsInOrder, activeGoals, endedGoals, logsNewestFirst, latestGoal, featuredGoal, homeGoal, opEdit, opDelete, opFeatured, addGoal, addLog, setFinalGoal, setStatus, opGoal, opLog, opFinal, opStatus, applyOp, monthLabel };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.GoalsCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);
