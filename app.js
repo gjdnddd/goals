@@ -25,6 +25,52 @@
     }).join('');
   }
 
+  // ── 위쪽 탭 줄 넘기기(PC): 화살표 · 마우스 끌기 · 키보드 좌우. 폰 터치는 브라우저 그대로. ──
+  const nav = $('tabs');
+  function navArrows() {
+    const over = nav.scrollWidth > nav.parentElement.clientWidth + 1;
+    nav.classList.toggle('over', over);
+    $('nav-prev').hidden = $('nav-next').hidden = !over;
+    $('nav-prev').disabled = nav.scrollLeft <= 1;
+    $('nav-next').disabled = nav.scrollLeft >= nav.scrollWidth - nav.clientWidth - 1;
+  }
+  // 고른 탭이 가려져 있으면 보이는 곳까지 옮긴다.
+  function showTab() {
+    navArrows();
+    const on = nav.querySelector('[aria-current]');
+    if (!on) return;
+    const box = nav.getBoundingClientRect(), r = on.getBoundingClientRect();
+    if (r.left < box.left) nav.scrollLeft -= box.left - r.left + 16;
+    else if (r.right > box.right) nav.scrollLeft += r.right - box.right + 16;
+    navArrows();
+  }
+  for (const [id, dir] of [['nav-prev', -1], ['nav-next', 1]])
+    $(id).addEventListener('click', () => nav.scrollBy({ left: dir * nav.clientWidth * 0.7, behavior: 'smooth' }));
+  nav.addEventListener('scroll', navArrows);
+  window.addEventListener('resize', navArrows);
+  if (document.fonts) document.fonts.ready.then(showTab);
+  let drag = null, dragged = false;
+  nav.addEventListener('pointerdown', e => {
+    dragged = false;
+    if (e.pointerType === 'mouse' && e.button === 0) drag = { x: e.clientX, left: nav.scrollLeft };
+  });
+  window.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x;
+    if (Math.abs(dx) > 5) { dragged = true; nav.classList.add('drag'); }
+    if (dragged) nav.scrollLeft = drag.left - dx;
+  });
+  for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, () => { drag = null; nav.classList.remove('drag'); });
+  // 끌고 놓을 때 생기는 클릭은 탭 선택으로 치지 않는다.
+  nav.addEventListener('click', e => { if (dragged) { e.stopPropagation(); e.preventDefault(); dragged = false; } }, true);
+  document.addEventListener('keydown', e => {
+    if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    if ($('sheet').open || e.target.closest('input, textarea, select')) return;
+    const ids = [...nav.querySelectorAll('[data-tab]')].map(b => b.dataset.tab);
+    const next = ids[ids.indexOf(tab) + (e.key === 'ArrowRight' ? 1 : -1)];
+    if (next) { e.preventDefault(); go(next); }
+  });
+
   function renderHome() {
     const cards = Core.AREAS.map(d => {
       const a = area(d.id), g = Core.homeGoal(a), star = !!Core.featuredGoal(a);
@@ -205,6 +251,7 @@
 
   function render() {
     renderTabs();
+    navArrows();
     const home = tab === 'main', virtue = tab === 'virtues', daily = tab === 'today';
     $('head-kicker').textContent = virtue ? '2027 · 13덕목' : daily ? '나폴레온 힐 · 하루 3분' : '2026 · 6대 목표';
     $('head-title').textContent = home ? '나의 목표 일기' : virtue ? '하루 점검' : daily ? '오늘 3분' : def(tab).label;
@@ -218,7 +265,7 @@
     tab = isTab(id) ? id : 'main';
     weekStart = ''; openVirtue = 0; dayDate = '';
     if (location.hash.slice(1) !== tab) history.replaceState(null, '', tab === 'main' ? location.pathname : '#' + tab);
-    render(); window.scrollTo(0, 0);
+    render(); showTab(); window.scrollTo(0, 0);
   }
   const fromHash = location.hash.slice(1);
   if (isTab(fromHash)) tab = fromHash;
@@ -390,6 +437,7 @@
   });
 
   render();
+  showTab();
   window.addEventListener('online', doSync);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') doSync(); });
   Store.load().then(r => {
