@@ -1,4 +1,4 @@
-// 홈 화면 위젯용 복사본. 서버와 맞춘 뒤, 위젯에 보일 내용만 비공개 기스트에 올린다(위젯은 기스트 ID만으로 읽음).
+// 홈 화면 위젯용 복사본. 저장할 때마다(접속 키가 있으면 서버와 맞춘 뒤), 위젯에 보일 내용만 비공개 기스트에 올린다(위젯은 기스트 ID만으로 읽음).
 // 토큰은 코드에 넣지 않는다 — 이 화면에서 넣은 것, 없으면 같은 기기 HQ앱에 저장해 둔 것을 쓴다.
 (function (root) {
   const FILE = 'goals_widget.json', API = 'https://api.github.com/gists';
@@ -46,14 +46,17 @@
       }
       return '';
     }
-    async function send(data, today) {
+    async function send(data, today, local) {
       if (!token()) return (state = 'notoken');
-      const content = JSON.stringify(summary(Core, data, today));
+      const made = summary(Core, data, today), content = JSON.stringify(made);
+      const empty = !Object.keys(made.days).length && !Object.keys(made.virtues).length;
       let id = storage.getItem(ID) || '';
       if (id && storage.getItem(SENT) === content) return (state = 'ok');
       try {
         const files = { [FILE]: { content } };
         if (!id) id = await findId();
+        // 접속 키도 기록도 없는 새 기기가 이미 있는 복사본을 덮어쓰지 않는다.
+        if (id && local && empty && !storage.getItem(SENT)) { storage.setItem(ID, id); return (state = 'ok'); }
         if (id) await call(`${API}/${id}`, 'PATCH', { files });
         else id = (await call(API, 'POST', { description: '6대 목표 위젯용', public: false, files })).id;
         storage.setItem(ID, id);
@@ -65,7 +68,7 @@
       }
     }
     return {
-      push(data, today) { const next = chain.then(() => send(data, today)); chain = next.catch(() => {}); return next; },
+      push(data, today, local) { const next = chain.then(() => send(data, today, local)); chain = next.catch(() => {}); return next; },
       id: () => storage.getItem(ID) || '',
       state: () => state,
       setToken(t) { if (t) { storage.setItem(TOKEN, t); storage.removeItem(SENT); } }

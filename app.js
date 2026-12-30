@@ -220,18 +220,18 @@
       return `반영 안 됨: ${x.reason}${lost ? ` — "${lost}"` : ''}`;
     }).join('\n');
     render();
-    // 서버 최신본을 받은 때에만 위젯용 복사본을 올린다(빈 화면 자료가 덮어쓰지 않게).
-    if (r.state === 'ok') Mirror.push(data, today()).then(showWidget);
+    // 위젯용 복사본: 서버 최신본을 받았거나, 접속 키 없이 이 기기에만 저장할 때 올린다.
+    if (r.state === 'ok' || r.state === 'nokey') Mirror.push(data, today(), r.state === 'nokey').then(showWidget);
     return r;
   }
 
   function showWidget() {
     const s = Mirror.state(), id = Mirror.id();
     $('w-id').value = id;
-    $('w-state').textContent = s === 'notoken' ? '위젯 연결: GitHub 토큰을 넣고 저장하세요.'
+    $('w-state').textContent = s === 'notoken' ? '위젯 연결: GitHub 토큰을 넣고 저장하세요. 접속 키는 없어도 돼요.'
       : s === 'badtoken' ? '위젯 연결: 토큰이 맞지 않거나 gist 권한이 없어요.'
       : s === 'fail' ? '위젯 연결: 기스트에 올리지 못했어요.'
-      : id ? '위젯에 아래 기스트 ID를 한 번 입력하세요.' : '서버와 맞춰지면 기스트 ID가 여기에 나와요.';
+      : id ? '위젯에 아래 기스트 ID를 한 번 입력하세요.' : '저장하면 기스트 ID가 여기에 나와요.';
   }
 
   function commit(makeOp) {
