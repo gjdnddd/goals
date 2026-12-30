@@ -87,7 +87,20 @@
     return true;
   }
 
-  // ── 나폴레온 힐 하루 3분 루틴: 선언문 · 아침(읽음·작은 행동·떠올림) · 저녁(한 일·잘한 일 3가지) · 주간 점검 ──
+  // ── 나폴레온 힐 하루 3분 루틴: 선언문(아침·밤 두 번) · 아침(자기암시·작은 행동·떠올림) · 저녁(오늘 지켰나·한 일·잘한 일 3가지) · 주간 점검 ──
+  // 자기암시 낭독 문장과 '오늘 지켰나' 항목은 원노트 발췌(성공의 법칙)에서. 저장은 번호로 하므로 순서를 바꾸지 않는다.
+  const AFFIRMATION = '나는 내 목표를 달성할 충분한 능력이 있으며, 매일 꾸준한 행동을 통해 성장하고 있다.';
+  const KEEPS = [
+    '5초 안에 시작했다',
+    '감정·딴짓 앞에서 3초 멈췄다',
+    '50분 몰입했다',
+    '골든타임엔 1순위 과제만 했다',
+    '잡념은 키워드만 적고 바로 돌아왔다',
+    '지루한 일에 의미를 붙였다',
+    '유혹을 차단할 환경을 미리 만들었다'
+  ];
+  const isKeepNo = n => Number.isInteger(n) && n >= 1 && n <= KEEPS.length;
+  const keptList = v => [...new Set((Array.isArray(v) ? v : []).filter(isKeepNo))].sort((a, b) => a - b);
   // 선언문을 아직 안 고쳤으면 아래 문장(2026-12-30 마스터가 고른 B안)을 보여 준다. 자료에는 고쳤을 때만 저장.
   const DEFAULT_DECLARATION = '2027년, 나는 매일 새벽 4시에 일어나 그 시간으로 가족의 자가와 경제적 자유를 만든다. 대가는 유튜브와 늦은 폰을 끊는 것이고, 계획은 매일 작은 행동 하나를 끝내는 것이다.';
   const DAILY_START = '2026-12-28'; // 이 날(월) 이후만 기록
@@ -104,12 +117,13 @@
     const d = data.declaration;
     return isObject(d) && typeof d.text === 'string' && d.text ? d.text : DEFAULT_DECLARATION;
   }
-  // 기록한 날이면 { read, action, pictured, done, wins }, 아니면 null.
+  // 기록한 날이면 { read(아침), readNight(밤), affirm, action, pictured, done, wins, kept }, 아니면 null.
   function dailyDay(data, date) {
     const d = isObject(data.daily) && isObject(data.daily.days) ? data.daily.days[date] : null;
     if (!isObject(d)) return null;
-    return { read: d.read === true, action: str(d.action), pictured: d.pictured === true, done: str(d.done),
-      wins: (Array.isArray(d.wins) ? d.wins : []).slice(0, 3).map(str) };
+    return { read: d.read === true, readNight: d.readNight === true, affirm: d.affirm === true,
+      action: str(d.action), pictured: d.pictured === true, done: str(d.done),
+      wins: (Array.isArray(d.wins) ? d.wins : []).slice(0, 3).map(str), kept: keptList(d.kept) };
   }
   // 그 주(월요일 날짜)의 질문 5개 답. 안 했으면 null.
   function weekCheck(data, monday) {
@@ -120,7 +134,7 @@
     return { answers };
   }
   const opDeclaration = (value, prev) => makeVirtueOp('setDeclaration', { text: String(value || '').trim(), prev: String(prev || '') });
-  // fields: read, pictured(참·거짓), action, done(글), wins(글 3개까지). 보낸 칸만 바뀐다.
+  // fields: read, readNight, affirm, pictured(참·거짓), action, done(글), wins(글 3개까지), keep({no, on} 하나). 보낸 칸만 바뀐다.
   const opDailyDay = (date, fields) => makeVirtueOp('setDailyDay', { date, ...fields });
   const opWeekCheck = (week, answers) => makeVirtueOp('setWeekCheck', { week, answers });
   const ROUTINE_TYPES = ['setDeclaration', 'setDailyDay', 'setWeekCheck'];
@@ -140,24 +154,32 @@
     } else if (op.type === 'setDailyDay') {
       if (!realDate(op.date) || op.date < DAILY_START) throw new Error('날짜를 확인하세요');
       if (op.date > today) throw new Error('아직 오지 않은 날이에요');
-      const cur = dailyDay(data, op.date) || { read: false, action: '', pictured: false, done: '', wins: [] };
+      const cur = dailyDay(data, op.date) || { read: false, readNight: false, affirm: false, action: '', pictured: false, done: '', wins: [], kept: [] };
       const next = { ...cur };
       let any = false;
-      for (const k of ['read', 'pictured']) if (op[k] !== undefined) { if (typeof op[k] !== 'boolean') throw fmt(); next[k] = op[k]; any = true; }
+      for (const k of ['read', 'readNight', 'affirm', 'pictured']) if (op[k] !== undefined) { if (typeof op[k] !== 'boolean') throw fmt(); next[k] = op[k]; any = true; }
       if (op.action !== undefined) { next.action = text(op.action, 200, '작은 행동'); any = true; }
       if (op.done !== undefined) { next.done = text(op.done, 1000, '한 일'); any = true; }
       if (op.wins !== undefined) {
         if (!Array.isArray(op.wins) || op.wins.length > 3) throw fmt();
         next.wins = op.wins.map(w => text(w, 200, '잘한 일')); any = true;
       }
+      // 항목 하나씩 켜고 끈다(다른 기기에서 켠 것을 덮어쓰지 않게).
+      if (op.keep !== undefined) {
+        if (!isObject(op.keep) || !isKeepNo(op.keep.no) || typeof op.keep.on !== 'boolean') throw fmt();
+        next.kept = keptList(cur.kept.filter(n => n !== op.keep.no).concat(op.keep.on ? [op.keep.no] : [])); any = true;
+      }
       if (!any) throw fmt();
       const compact = d => {
         const o = {}, wins = trimEnd(d.wins);
         if (d.read) o.read = true;
+        if (d.readNight) o.readNight = true;
+        if (d.affirm) o.affirm = true;
         if (d.action) o.action = d.action;
         if (d.pictured) o.pictured = true;
         if (d.done) o.done = d.done;
         if (wins.length) o.wins = wins;
+        if (d.kept.length) o.kept = d.kept;
         return o;
       };
       const before = compact(cur), after = compact(next);
@@ -255,8 +277,11 @@
     ...(extra ? { date: extra.date, note: String(extra.note ?? '').trim(), prev_note: String(extra.prevNote ?? '') } : {}) });
 
   // prev: 고치기 시작할 때 보이던 값(다른 기기에서 먼저 바뀌었으면 덮어쓰지 않는다).
-  const pick = g => ({ period: g.period, title: g.title, set_date: g.set_date, note: String(g.note ?? '') });
-  const opEdit = (area, id, fields, prev) => makeOp('updateGoal', area, { id, goal: pick({ ...fields, title: String(fields.title || '').trim(), note: String(fields.note ?? '').trim() }), prev: pick(prev) });
+  const EXTRA = { milestone: '중간 행동지표', fallback: '바꿀 방법' };
+  const pick = g => ({ period: g.period, title: g.title, set_date: g.set_date, note: String(g.note ?? ''),
+    milestone: String(g.milestone ?? ''), fallback: String(g.fallback ?? '') });
+  const opEdit = (area, id, fields, prev) => makeOp('updateGoal', area, { id, goal: pick({ ...fields, title: String(fields.title || '').trim(), note: String(fields.note ?? '').trim(),
+    milestone: String(fields.milestone ?? '').trim(), fallback: String(fields.fallback ?? '').trim() }), prev: pick(prev) });
   const opDelete = (area, id) => makeOp('deleteGoal', area, { id });
   const opFeatured = (area, id) => makeOp('setFeatured', area, { id: id || '' });
 
@@ -312,11 +337,22 @@
       if (!goal) throw new Error('목표를 찾을 수 없음');
       // 메모는 새 화면만 보낸다. 옛 화면이 보낸 수정은 메모를 건드리지 않는다.
       const withNote = next.note !== undefined, note = withNote ? text(next.note, 1000, '메모') : (goal.note || '');
-      if (goal.period === next.period && goal.title === title && goal.set_date === next.set_date && (goal.note || '') === note) return false;
+      // 새 칸도 보낸 화면의 것만 바꾼다. 창을 연 뒤 다른 곳에서 바뀌었으면 덮어쓰지 않는다.
+      const extra = {};
+      for (const [k, name] of Object.entries(EXTRA)) {
+        if (next[k] === undefined) continue;
+        const value = text(next[k], 1000, name), cur = goal[k] || '';
+        if (value === cur) continue;
+        if (prev[k] !== undefined && value === prev[k]) continue; // 이 화면에서는 안 고친 칸
+        if (prev[k] !== undefined && cur !== prev[k]) throw new Error('다른 곳에서 먼저 고쳐서 덮어쓰지 않았어요');
+        extra[k] = value;
+      }
+      if (goal.period === next.period && goal.title === title && goal.set_date === next.set_date && (goal.note || '') === note && !Object.keys(extra).length) return false;
       if (goal.period !== prev.period || goal.title !== prev.title || goal.set_date !== prev.set_date ||
           (withNote && prev.note !== undefined && (goal.note || '') !== prev.note && (goal.note || '') !== note)) throw new Error('다른 곳에서 먼저 고쳐서 덮어쓰지 않았어요');
       Object.assign(goal, { period: next.period, title, set_date: next.set_date });
       if (withNote) goal.note = note;
+      for (const [k, value] of Object.entries(extra)) { if (value) goal[k] = value; else delete goal[k]; }
     } else if (op.type === 'deleteGoal') {
       const i = area.goals.findIndex(g => g && g.id === op.id);
       if (i < 0) return false;
@@ -355,6 +391,6 @@
 
   function monthLabel(date) { const [y, m] = date.split('-'); return `${y}년 ${Number(m)}월`; }
 
-  const api = { DEFAULT_DECLARATION, DAILY_START, WEEK_QUESTIONS, declaration, dailyDay, weekCheck, opDeclaration, opDailyDay, opWeekCheck, VIRTUES, VIRTUE_START, addDays, mondayOf, virtueWeek, virtueDay, opVirtueMark, opVirtueChecked, opVirtueDay, AREAS, PERIODS, STATUS, KINDS, emptyData, normalize, goalsInOrder, activeGoals, endedGoals, logsNewestFirst, latestGoal, featuredGoal, homeGoal, opEdit, opDelete, opFeatured, addGoal, addLog, setFinalGoal, setStatus, opGoal, opLog, opFinal, opStatus, applyOp, monthLabel };
+  const api = { AFFIRMATION, KEEPS, DEFAULT_DECLARATION, DAILY_START, WEEK_QUESTIONS, declaration, dailyDay, weekCheck, opDeclaration, opDailyDay, opWeekCheck, VIRTUES, VIRTUE_START, addDays, mondayOf, virtueWeek, virtueDay, opVirtueMark, opVirtueChecked, opVirtueDay, AREAS, PERIODS, STATUS, KINDS, emptyData, normalize, goalsInOrder, activeGoals, endedGoals, logsNewestFirst, latestGoal, featuredGoal, homeGoal, opEdit, opDelete, opFeatured, addGoal, addLog, setFinalGoal, setStatus, opGoal, opLog, opFinal, opStatus, applyOp, monthLabel };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.GoalsCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);

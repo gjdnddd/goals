@@ -108,6 +108,11 @@
   .decl p { margin: 0; font-size: 16px; font-weight: 700; line-height: 1.6; word-break: keep-all; white-space: pre-line; }
   .decl.small p { font-size: 14px; font-weight: 500; }
   .decl .read { align-self: flex-start; min-height: 40px; padding: 0 14px; border-radius: 20px; border: 1px solid #b08a3a; background: #fff; font: inherit; font-size: 14px; color: #7a5c1e; cursor: pointer; }
+  .reads { display: flex; flex-wrap: wrap; gap: 8px; }
+  .say { display: block; font-size: 13px; line-height: 1.5; color: var(--sub); word-break: keep-all; }
+  .keeps { display: flex; flex-direction: column; }
+  .memo b { color: #3a3f7c; }
+  dialog { max-height: 90dvh; }
   .decl .read.done { background: #2f7a5f; border-color: #2f7a5f; color: #fff; }
   .box { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
   .box .t { display: flex; justify-content: space-between; align-items: center; font-size: 15px; font-weight: 700; }
@@ -176,6 +181,10 @@
       <label class="f">목표<input id="f-goal-title" maxlength="200" autocomplete="off"></label>
       <label class="f">수립 날짜<input id="f-set-date" type="date"></label>
       <label class="f">메모<textarea id="f-goal-note" maxlength="1000" placeholder="안 적어도 돼요"></textarea></label>
+      <div id="plan-fields">
+        <label class="f">중간 행동지표<textarea id="f-milestone" maxlength="1000" placeholder="예: 1분기 말까지 주 5회 50분 몰입"></textarea></label>
+        <label class="f">안 되면 이렇게 바꾼다<textarea id="f-fallback" maxlength="1000" placeholder="예: 2주 연속 못 지키면 25분으로 줄인다"></textarea></label>
+      </div>
     </div>
     <div id="finish-fields">
       <p class="finish-goal" id="finish-goal"></p>
@@ -205,9 +214,9 @@
   </form>
 </dialog>
 
-<script src="goals-core.js?v=20261230c"></script>
-<script src="store.js?v=20261230c"></script>
-<script src="mirror.js?v=20261230c"></script>
-<script src="app.js?v=20261230c"></script>
+<script src="goals-core.js?v=20261230d"></script>
+<script src="store.js?v=20261230d"></script>
+<script src="mirror.js?v=20261230d"></script>
+<script src="app.js?v=20261230d"></script>
 </body>
 </html>
