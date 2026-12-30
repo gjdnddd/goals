@@ -192,6 +192,10 @@
     <div id="connect-fields">
       <label class="f">접속 키<input id="f-key" type="password" autocomplete="off"></label>
       <p class="hint">이 기기에만 저장돼요. 비우고 저장하면 연결을 끊어요.</p>
+      <p class="hint" id="w-state"></p>
+      <label class="f">위젯 기스트 ID<input id="w-id" readonly></label>
+      <p><button type="button" class="link" id="w-copy">ID 복사</button></p>
+      <label class="f">GitHub 토큰 (HQ앱에 저장돼 있으면 비워 두세요)<input id="f-token" type="password" autocomplete="off"></label>
     </div>
     <p class="err" id="sheet-err" role="alert"></p>
     <div class="row">
@@ -201,8 +205,9 @@
   </form>
 </dialog>
 
-<script src="goals-core.js?v=20261230"></script>
-<script src="store.js?v=20261230"></script>
-<script src="app.js?v=20261230"></script>
+<script src="goals-core.js?v=20261230b"></script>
+<script src="store.js?v=20261230b"></script>
+<script src="mirror.js?v=20261230b"></script>
+<script src="app.js?v=20261230b"></script>
 </body>
 </html>

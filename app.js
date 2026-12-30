@@ -1,6 +1,6 @@
 // 6대 목표 일기 — 화면. 사진 기능 없음. HQ 달성 횟수 줄은 2단계(아직 없음).
 (function () {
-  const Core = window.GoalsCore, Store = window.GoalsStore;
+  const Core = window.GoalsCore, Store = window.GoalsStore, Mirror = window.GoalsMirror;
   const HOME = { id: 'main', label: '홈', color: '#4a4f8f' };
   const VIRTUE = { id: 'virtues', label: '13덕목', color: '#3a3f7c' };
   const TODAY = { id: 'today', label: '오늘', color: '#8a6626' };
@@ -220,7 +220,18 @@
       return `반영 안 됨: ${x.reason}${lost ? ` — "${lost}"` : ''}`;
     }).join('\n');
     render();
+    // 서버 최신본을 받은 때에만 위젯용 복사본을 올린다(빈 화면 자료가 덮어쓰지 않게).
+    if (r.state === 'ok') Mirror.push(data, today()).then(showWidget);
     return r;
+  }
+
+  function showWidget() {
+    const s = Mirror.state(), id = Mirror.id();
+    $('w-id').value = id;
+    $('w-state').textContent = s === 'notoken' ? '위젯 연결: GitHub 토큰을 넣고 저장하세요.'
+      : s === 'badtoken' ? '위젯 연결: 토큰이 맞지 않거나 gist 권한이 없어요.'
+      : s === 'fail' ? '위젯 연결: 기스트에 올리지 못했어요.'
+      : id ? '위젯에 아래 기스트 ID를 한 번 입력하세요.' : '서버와 맞춰지면 기스트 ID가 여기에 나와요.';
   }
 
   function commit(makeOp) {
@@ -260,7 +271,7 @@
     $('f-area').value = def(tab) ? tab : Core.AREAS[0].id;
     $('f-set-date').value = today();
     if (kind === 'final') { finalPrev = area(tab).final_goal; $('f-final').value = finalPrev; }
-    if (kind === 'connect') $('f-key').value = Store.getKey();
+    if (kind === 'connect') { $('f-key').value = Store.getKey(); showWidget(); }
     if (kind === 'decl') { declPrev = Core.declaration(data); $('f-decl').value = declPrev; }
     if (kind === 'edit') { $('f-period').value = editing.period; $('f-goal-title').value = editing.title; $('f-set-date').value = editing.set_date; $('f-goal-note').value = editing.note || ''; }
     if (kind === 'finish') { $('finish-goal').textContent = finishing.title; $('f-end-date').value = today(); $('f-end-note').value = finishing.prevNote; }
@@ -337,6 +348,7 @@
     }
   });
   $('sheet').addEventListener('close', () => { if (sheetKind === 'finish') render(); });
+  $('w-copy').addEventListener('click', () => { $('w-id').select(); navigator.clipboard.writeText($('w-id').value).then(() => { $('w-state').textContent = '복사했어요'; }); });
   $('fab').addEventListener('click', () => openSheet('goal'));
   $('sheet-cancel').addEventListener('click', () => $('sheet').close());
   $('sheet-form').addEventListener('submit', async e => {
@@ -344,6 +356,7 @@
     $('sheet-err').textContent = '';
     if (sheetKind === 'connect') {
       Store.setKey($('f-key').value.trim());
+      Mirror.setToken($('f-token').value.trim());
       link = Store.getKey() ? 'wait' : 'nokey';
       const r = await doSync();
       if (r.state === 'badkey') $('sheet-err').textContent = '접속 키가 맞지 않아요';
